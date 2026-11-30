@@ -21,6 +21,7 @@ scripts/*
 !scripts/ado_config.example.json
 !scripts/converter_gui.py
 !scripts/local_config.example.json
+!scripts/build_version_file.py
 
 !scripts/converter/
 scripts/converter/*
