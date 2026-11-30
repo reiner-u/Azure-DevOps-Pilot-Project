@@ -265,6 +265,29 @@ class Filtering(unittest.TestCase):
         self.assertEqual(session.is_authenticated(), "ReinerEthan.Umila")
 
 
+class WhatElseIsOnTheServer(unittest.TestCase):
+    """Colleagues believe there may be 400,000 defects; ALM says 27,650 for one project. The difference is probably
+    other projects, so the tool has to be able to count them rather than leave it to memory."""
+
+    def test_domains_and_their_projects(self):
+        answer = {"domains": [{"name": "OSAP", "projects": [{"name": "Student_Facing_Application"},
+                                                            {"name": "Admin_Facing_Application"}]},
+                              {"name": "OTHER", "projects": [{"name": "Something_Else"}]}]}
+        session, _ = session_with({"/qcbin/rest/domains": answer})
+        self.assertEqual(session.domains(), [("OSAP", ["Student_Facing_Application", "Admin_Facing_Application"]),
+                                             ("OTHER", ["Something_Else"])])
+
+    def test_counting_defects_in_another_project(self):
+        session, opener = session_with({"/qcbin/rest/domains/OSAP/projects/Other/defects": {"TotalResults": 12345}})
+        self.assertEqual(session.defect_count_in("OSAP", "Other"), 12345)
+        self.assertIn("/domains/OSAP/projects/Other/defects", opener.calls[0]["url"])
+
+    def test_a_project_the_account_cannot_read_raises_rather_than_counting_zero(self):
+        session, _ = session_with(errors={"/qcbin/rest/domains/OSAP/projects/Secret/defects": 401})
+        with self.assertRaises(alm.AlmError):
+            session.defect_count_in("OSAP", "Secret")
+
+
 class SizingAnExtract(unittest.TestCase):
     """--estimate samples a few defects and multiplies up. The arithmetic is tested here; the sampling is one call."""
 

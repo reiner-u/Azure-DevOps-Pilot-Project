@@ -39,6 +39,9 @@ def build_parser():
     parser.add_argument("--count-attachments", action="store_true",
                         help="also count how many defects have attachments (one extra query)")
     parser.add_argument("--fields", action="store_true", help="list the REST field names this project uses")
+    parser.add_argument("--projects", action="store_true",
+                        help="list every ALM domain and project this account can see, and count the defects in each. "
+                             "The way to settle how many defects there really are across the whole server")
     parser.add_argument("--estimate", nargs="?", type=int, const=20, metavar="N",
                         help="sample N defects that have attachments (default 20) and work out what pulling them all "
                              "would cost in files, size and time. Downloads the sample into memory only")
@@ -81,6 +84,24 @@ def report(session, args):
         print("\nfields this client knows about:")
         for name in sorted(alm.DEFECT_FIELDS):
             print(f"   {name:22} {alm.DEFECT_FIELDS[name]}")
+
+    if args.projects:
+        total = 0
+        try:
+            found = session.domains()
+        except alm.AlmError as e:
+            print(f"\ncould not list the domains: {e}")
+            return 1
+        print(f"\n{sum(len(p) for _d, p in found)} project(s) in {len(found)} domain(s) visible to this account:")
+        for domain, projects in sorted(found):
+            for project in sorted(projects):
+                try:
+                    count = session.defect_count_in(domain, project)
+                    total += count
+                    print(f"   {domain}/{project:<44} {count:>9,} defects")
+                except alm.AlmError:
+                    print(f"   {domain}/{project:<44} {'no access':>9}")
+        print(f"   {'TOTAL across the projects this account can read':<55} {total:,}")
 
     if args.estimate:
         estimate(session, args)

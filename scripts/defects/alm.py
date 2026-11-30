@@ -304,6 +304,24 @@ class AlmSession:
     def __exit__(self, *_exc):
         self.logout()
 
+    # ----- what else is on this server -----
+    def domains(self):
+        """Every ALM domain this account can see, with the projects in each: [(domain, [project, ...])]."""
+        data = self.json_request("GET", "/qcbin/rest/domains?include-projects-info=y")
+        found = []
+        for domain in data.get("domains", data.get("Domains", [])):
+            name = domain.get("name") or domain.get("Name")
+            projects = [p.get("name") or p.get("Name")
+                        for p in (domain.get("projects") or domain.get("Projects") or [])]
+            found.append((name, projects))
+        return found
+
+    def defect_count_in(self, domain, project):
+        """How many defects live in another project on this server. Raises AlmError when the account cannot see it."""
+        path = (f"/qcbin/rest/domains/{urllib.parse.quote(domain)}/projects/{urllib.parse.quote(project)}"
+                f"/defects?page-size=1&start-index=1")
+        return int(self.json_request("GET", path).get("TotalResults", 0) or 0)
+
     # ----- defects -----
     def _project_path(self, tail):
         return (f"/qcbin/rest/domains/{urllib.parse.quote(self.config.domain)}"
