@@ -3,6 +3,11 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.11.30
+- Documents whose columns are headed "Scenario Expected Result" and "Scenario Pre-condition" now convert. They were being refused with "no test sheet recognised": the description column was allowed a "Test Scenario" prefix and these two were not, so plain "Expected Result" worked and theirs did not. Reported by the licensing team, whose two LTC end-to-end documents now give 76 test cases each across three sheets.
+- A column about when something happened is no longer read as the thing itself. "Execution Date" was being treated as the Execution steps. It happened to do no harm in the documents seen so far, because the real Execution column sat to its left and the first match wins, but a document with the date column first would have been converted from the wrong column without any warning.
+- No other change to how documents are converted.
+
 ## 2026.11.24
 - The window fits the screen it opens on. It used to ask for 800 pixels of height with a natural height of 830, which is taller than a laptop screen at 150% scaling (about 1365x853 as the tool sees it), so the bottom row of Open buttons was never drawn at all: the only way to find it was to drag the window onto a bigger monitor and stretch it. Reported by Reiner on his laptop.
 - The footer is now laid out before the panes that stretch, so it cannot be pushed off the bottom whatever the window size, and the window caps itself to the screen height when it opens.
