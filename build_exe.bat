@@ -36,7 +36,8 @@ goto :packed
 _build\venv\Scripts\python -m PyInstaller %COMMON% --onedir --distpath _build\dist "%~dp0scripts\converter_gui.py" || goto :fail
 if exist "%~dp0ADO_Test_Converter_README.txt" copy /y "%~dp0ADO_Test_Converter_README.txt" _build\dist\ADO_Test_Converter\ >nul
 if not exist releases md releases
-powershell -NoProfile -Command "Compress-Archive -Force -Path _build\dist\ADO_Test_Converter -DestinationPath releases\ADO_Test_Converter_v%V%_folder.zip" || goto :fail
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; try { Add-Type -A System.IO.Compression.FileSystem; $z='releases\ADO_Test_Converter_v%V%_folder.zip'; if (Test-Path $z) { Remove-Item $z }; [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path '_build\dist'), (Join-Path (Get-Location) $z)); exit 0 } catch { Write-Output $_.Exception.Message; exit 1 }" || goto :fail
+if not exist "releases\ADO_Test_Converter_v%V%_folder.zip" echo ZIP WAS NOT WRITTEN & goto :fail
 rd /s /q _build
 echo.
 echo Built the FOLDER version: releases\ADO_Test_Converter_v%V%_folder.zip (the one-file exe is unchanged).
@@ -48,7 +49,7 @@ rd /s /q _build
 if not exist releases md releases
 set ZIPFILES=ADO_Test_Converter.exe
 if exist "%~dp0ADO_Test_Converter_README.txt" set ZIPFILES=ADO_Test_Converter.exe,ADO_Test_Converter_README.txt
-powershell -NoProfile -Command "Compress-Archive -Force -Path %ZIPFILES% -DestinationPath releases\ADO_Test_Converter_v%V%.zip" || goto :fail
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; try { Compress-Archive -Force -Path %ZIPFILES% -DestinationPath releases\ADO_Test_Converter_v%V%.zip; exit 0 } catch { Write-Output $_.Exception.Message; exit 1 }" || goto :fail
 echo.
 echo Built ADO_Test_Converter.exe (version %V%) and releases\ADO_Test_Converter_v%V%.zip
 if not "%1"=="nopause" pause
