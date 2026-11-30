@@ -22,8 +22,8 @@ from .text import clean
 # (field, pattern, example headers). The headers are lower-cased and matched from their start. Order matters: the first
 # pattern that matches wins, so "automation notes" must come before "automat".
 HEADER_PATTERNS = (
-    ("id", r"test (scenarios?|cases?) id\b|(tc|scenario|case) id\b|id$",
-     "Test Scenario ID, Test Case ID, TC ID, Scenario ID, ID"),
+    ("id", r"test (scenarios?|cases?) id\b|(tc|scenario|case) id\b|id$|(tc|scenarios?|cases?) ?#|(tc|scenarios?|cases?) ?(no\.?|num(ber)?)\b",
+     "Test Scenario ID, Test Case ID, TC ID, Scenario ID, ID, Scenario#, Scenario No, Case Number"),
     ("br", r"b[uis]{3,4}ness req(?!.*source)|br( id)?$|requirements? id$|req(uirement)? ?id$",
      "Business Requirement ID, Buisness Requirment, BR ID, Requirement ID"),
     ("title", r"((test )?(scenarios?|cases?) )?(description|title)\b|(test )?(scenarios?|cases?) (title|name)\b",
@@ -36,8 +36,8 @@ HEADER_PATTERNS = (
      "Subject"),
     ("pre", r"(?:(?:test )?(?:scenarios?|cases?) )?pre-? ?conditions?",
      "Pre-condition, Preconditions, Pre condition, Scenario Pre-condition"),
-    ("exe", r"(?:(?:test )?(?:scenarios?|cases?) )?execution",
-     "Execution, Execution Steps, Execution / Validation / Business Rules"),
+    ("exe", r"(?:(?:test )?(?:scenarios?|cases?) )?execution|(?:test )?steps?(?:$|\s*[/(\-])",
+     "Execution, Execution Steps, Execution / Validation / Business Rules, Test Steps, Steps"),
     ("notes", r"automation notes",
      "Automation Notes"),
     ("auto", r"automat",
@@ -68,8 +68,14 @@ FIELD_NAMES = dict(id="ID", br="business requirement", title="description", type
 WHEN_NOT_WHAT = re.compile(r"\b(date|time|timestamp)\b", re.I)
 NEVER_A_DATE = ("pre", "exe", "exp", "title")
 
-# Columns that are never copied into the Description (the report lists them instead).
-IGNORED_COLUMN = re.compile(r"^(reviewed|review date|reviewer)")
+# Columns that are never copied into the Description (the report lists them instead). Besides review stamps these are
+# the columns that record a PAST RUN rather than the test case: a sanity tracker can carry one Pass/Fail, Tester, Date,
+# Defect and Test Data block per build, and thirteen rounds of them in every Description would bury the case itself.
+# ADO keeps run history of its own, and the source document is never edited, so nothing is lost by leaving them out.
+# Test-data columns are deliberately NOT here: they name the resident or application a case was run against, and
+# the same cells often carry scoping comments, which belong with the case rather than with a past run.
+IGNORED_COLUMN = re.compile(r"^(reviewed|review date|reviewer|pass ?/ ?fail|pass or fail|result(s)?$|tester"
+                            r"|defects?$|date$)")
 
 HEADER_SEARCH_ROWS = 25
 

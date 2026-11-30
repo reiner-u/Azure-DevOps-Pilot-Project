@@ -8,7 +8,7 @@ import openpyxl
 
 import _paths  # noqa: F401
 import fixtures
-from converter import settings
+from converter import area, settings
 from converter.convert import convert
 from converter.automation import AUTOMATED, MANUAL, UNMARKED, group_of
 from converter.planning import NotATestDocument
@@ -419,3 +419,35 @@ class DryRun(ConvertCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CredentialsInTestData(unittest.TestCase):
+    """A test-data column that holds a sign-in puts a password in the ADO Description, where the whole project can read
+    it. The converter never removes it; it says so in the report and leaves the decision to the team."""
+
+    def convert_with(self, test_data):
+        headers = fixtures.HEADERS + ["Test Data"]
+        rows = [headers, fixtures.case(1) + [test_data]]
+        source = fixtures.write_workbook(os.path.join(tempfile.mkdtemp(), "d.xlsx"), {"Test Cases": rows})
+        return convert(source, os.path.join(tempfile.mkdtemp(), "o.xlsx"), "Demo", None, False, area.DEFAULT)
+
+    def assertFlagged(self, test_data, flagged=True):
+        notes = " ".join(self.convert_with(test_data).notes)
+        self.assertEqual("looks like a sign-in" in notes, flagged, test_data)
+
+    def test_an_address_and_a_password_are_flagged(self):
+        self.assertFlagged("tester@yopmail.com/Demo@1234")
+        self.assertFlagged("user: tester@yopmail.com password: Demo@1234")
+        self.assertFlagged("Password: hunter2000")
+
+    def test_ordinary_test_data_is_not_flagged(self):
+        self.assertFlagged("Resident : 994632", flagged=False)
+        self.assertFlagged("Application: 889531", flagged=False)
+        self.assertFlagged("ask jane.doe@ontario.ca for access", flagged=False)
+        self.assertFlagged("see https://qa.example.com/path", flagged=False)
+
+    def test_the_value_is_still_carried_into_the_description(self):
+        """Flagging it must not quietly drop it: the case would then be missing its test data."""
+        info = self.convert_with("tester@yopmail.com/Demo@1234")
+        descriptions = [case.extras for variant in info.variants for case in variant.cases]
+        self.assertIn(("Test Data", "tester@yopmail.com/Demo@1234"), descriptions[0])

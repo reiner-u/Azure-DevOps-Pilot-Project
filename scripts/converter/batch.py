@@ -93,8 +93,10 @@ def convert_file(name, source_dir, imports_dir, force=False, dry_run=False, labe
         info = convert(os.path.join(source_dir, name), os.path.join(imports_dir, out_name), feature_title(name),
                        label_from, dry_run, area)
     except NotATestDocument as e:
-        row.status = (f"skipped: {e}. This is not a test document, or its headers are not recognised "
-                      f"(move it out of the {settings.SOURCE_DIRNAME} folder if it never will be)")
+        row.status = (f"skipped: {e} (move it out of the {settings.SOURCE_DIRNAME} folder so it stops being "
+                      f"reported every run)" if str(e).startswith("not a test document")
+                      else f"skipped: {e}. This is not a test document, or its headers are not recognised "
+                           f"(move it out of the {settings.SOURCE_DIRNAME} folder if it never will be)")
         row.review = "yes"
         return row
     except PermissionError:

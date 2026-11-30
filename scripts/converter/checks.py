@@ -18,6 +18,14 @@ from .text import MAX_TITLE_LENGTH, list_for_note, short_id
 # Phrases that mean a step relies on another case ("refer to the pre-conditions in 001"): an ADO case has to stand alone.
 CROSS_REFERENCE = re.compile(r"\brefer(?:s|red)? to\b|\bsame as\b|\blisted in\b|\bsee (?:case|test|scenario|pre)", re.I)
 
+# A test-data cell that carries a sign-in ("tester@yopmail.com / Passw0rd!") puts a password into the ADO Description,
+# which everyone with access to the project can read. Whether that is acceptable is the team's call and not the tool's,
+# so it is flagged for review and nothing is removed.
+PASSWORD_WORD = re.compile(r"\b(password|passcode|passwd|pwd|credentials?)\b", re.I)
+EMAIL = re.compile(r"[^\s/,;]+@[^\s/,;]+\.[a-z]{2,}", re.I)
+# a run of 8+ characters holding both a letter and a digit, not part of an email or a word
+SECRET_TOKEN = re.compile(r"(?<![\w@.])(?=[^\s]*[A-Za-z])(?=[^\s]*\d)[A-Za-z\d!@#$%^&*._-]{8,}(?![\w@.])")
+
 Context = namedtuple("Context", "declared legacy")      # declared: case counts from the source's Total Testcases sheet
 
 
@@ -136,6 +144,27 @@ def _execution_split_into_many_sentences(v, ctx):
                 f"(check the sentence splitting)")
 
 
+def _has_credential(text):
+    """True when a cell looks like it holds a sign-in rather than ordinary test data."""
+    if PASSWORD_WORD.search(text):
+        return True
+    if not EMAIL.search(text):
+        return False
+    return bool(SECRET_TOKEN.search(EMAIL.sub(" ", text)))      # a password beside an address, not the address itself
+
+
+def _looks_like_credentials(v, ctx):
+    named = []
+    for case in v.cases:
+        columns = sorted({label for label, text in case.extras if _has_credential(text)})
+        if columns:
+            named.append(f"{case.label} ({'/'.join(columns)})")
+    if named:
+        return (f"{v.tag}: what looks like a sign-in (an address and a password) is copied into the Description for "
+                f"{list_for_note(named)}; anyone with access to the ADO project can read a Description, so check with "
+                f"the team before importing")
+
+
 def _refers_to_another_case(v, ctx):
     names = _labels(v.cases, lambda c: CROSS_REFERENCE.search(" ".join(c.steps)))
     if names:
@@ -163,6 +192,7 @@ CHECKS = (
     (_execution_lines_without_numbers, True),
     (_execution_split_into_many_sentences, True),
     (_refers_to_another_case, True),
+    (_looks_like_credentials, True),
 )
 
 

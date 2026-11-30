@@ -24,6 +24,7 @@ from .cases import read_cases
 from .checks import read_declared_counts, review_notes
 from .images import extract_images
 from .label import label_bytes, save_workbook
+from . import shapes
 from .planning import NotATestDocument, column_map, plan_variants
 from .text import slug
 from .writer import write_read_me, write_sheet
@@ -82,7 +83,7 @@ def convert(src, out, feature, label_from=None, dry_run=False, area=None):
     notes = []
     plan = plan_variants(source_wb, notes)
     if not plan.variants:
-        raise NotATestDocument(_no_test_sheet_message(plan.diagnostics))
+        raise NotATestDocument(_no_test_sheet_message(plan.diagnostics, shapes.describe(source_wb)))
     for variant in plan.variants:
         variant.cases = read_cases(variant, pictures.get(variant.src_sheet, []), notes)
 
@@ -121,7 +122,12 @@ def convert(src, out, feature, label_from=None, dry_run=False, area=None):
     return info
 
 
-def _no_test_sheet_message(diagnostics):
+def _no_test_sheet_message(diagnostics, shape=None):
     shown = diagnostics[:4] + ([f"... and {len(diagnostics) - 4} more sheet(s)"] if len(diagnostics) > 4 else [])
+    sheets = "Sheets looked at: " + ("; ".join(shown) if shown else "none")
+    if shape:
+        # the document was recognised as something that is not a test document: say so instead of asking for a bug report
+        return (f"not a test document: this looks like {shape}. It is not meant to convert -- leave it where the team "
+                f"keeps it and link it from the user story. {sheets}")
     return ("no test sheet recognised (if this IS a test document, send this message and the document to the person who "
-            "maintains the tool). Sheets looked at: " + ("; ".join(shown) if shown else "none"))
+            "maintains the tool). " + sheets)
