@@ -129,6 +129,40 @@ def credentials_from_environment():
 REFERENCE_KEYS = ("ReferenceValue", "referenceValue", "reference-value", "referencevalue")
 
 
+def _as_list(data, *keys):
+    """The list under whichever of these keys the server used.
+
+    ALM's JSON is converted from its XML, so a collection comes back wrapped and a collection of one is an object
+    rather than a list: {"Domains": {"Domain": {...}}} for one domain, {"Domains": {"Domain": [...]}} for several."""
+    if isinstance(data, list):
+        return data
+    if not isinstance(data, dict):
+        return []
+    for key in keys:
+        value = data.get(key)
+        if isinstance(value, list):
+            return value
+        if isinstance(value, dict):
+            singular = key[:-1] if key.endswith("s") else key
+            inner = next((value[k] for k in (singular, singular.capitalize(), singular.lower()) if k in value), None)
+            if isinstance(inner, list):
+                return inner
+            if isinstance(inner, dict):
+                return [inner]
+            return [value]
+    return []
+
+
+def _names(entries):
+    """Names out of a list that may hold plain strings or objects."""
+    out = []
+    for entry in entries:
+        name = entry if isinstance(entry, str) else (entry.get("name") or entry.get("Name"))
+        if name:
+            out.append(name)
+    return out
+
+
 def fields_of(entity):
     """One ALM entity's {field name: first value}, preferring the readable name over the raw row ID."""
     out = {}
@@ -306,15 +340,29 @@ class AlmSession:
 
     # ----- what else is on this server -----
     def domains(self):
-        """Every ALM domain this account can see, with the projects in each: [(domain, [project, ...])]."""
+        """Every ALM domain this account can see, with the projects in each: [(domain, [project, ...])].
+
+        Servers differ on the shape: a domain may come back as a plain name or as an object that carries its
+        projects, so both are handled and the projects are asked for separately when they are not included."""
         data = self.json_request("GET", "/qcbin/rest/domains?include-projects-info=y")
         found = []
-        for domain in data.get("domains", data.get("Domains", [])):
-            name = domain.get("name") or domain.get("Name")
-            projects = [p.get("name") or p.get("Name")
-                        for p in (domain.get("projects") or domain.get("Projects") or [])]
+        for entry in _as_list(data, "domains", "Domains"):
+            name = entry if isinstance(entry, str) else (entry.get("name") or entry.get("Name"))
+            if not name:
+                continue
+            projects = [] if isinstance(entry, str) else _names(_as_list(entry, "projects", "Projects"))
+            if not projects:
+                projects = self.projects_in(name)
             found.append((name, projects))
         return found
+
+    def projects_in(self, domain):
+        """The projects of one domain. [] when the account cannot see inside it."""
+        try:
+            data = self.json_request("GET", f"/qcbin/rest/domains/{urllib.parse.quote(domain)}/projects")
+        except AlmError:
+            return []
+        return _names(_as_list(data, "projects", "Projects"))
 
     def defect_count_in(self, domain, project):
         """How many defects live in another project on this server. Raises AlmError when the account cannot see it."""

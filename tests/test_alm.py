@@ -277,6 +277,31 @@ class WhatElseIsOnTheServer(unittest.TestCase):
         self.assertEqual(session.domains(), [("OSAP", ["Student_Facing_Application", "Admin_Facing_Application"]),
                                              ("OTHER", ["Something_Else"])])
 
+    def test_domains_as_plain_names_with_projects_fetched_separately(self):
+        """Our server answers with a list of names, not objects, so the projects need a second call."""
+        session, opener = session_with({"/qcbin/rest/domains": {"domains": ["OSAP", "OTHER"]},
+                                        "/qcbin/rest/domains/OSAP/projects": {"projects": ["SFA", "AFA"]},
+                                        "/qcbin/rest/domains/OTHER/projects": {"projects": [{"name": "Thing"}]}})
+        self.assertEqual(session.domains(), [("OSAP", ["SFA", "AFA"]), ("OTHER", ["Thing"])])
+
+    def test_alms_own_wrapped_shape_with_a_single_domain_and_project(self):
+        """What this server really answers: the JSON comes from XML, so one of something is an object, not a list."""
+        answer = {"Domains": {"Domain": {"Name": "OSAP", "Projects": {"Project": {
+            "UID": "cad09f81", "Name": "Student_Facing_Application"}}}}}
+        session, _ = session_with({"/qcbin/rest/domains": answer})
+        self.assertEqual(session.domains(), [("OSAP", ["Student_Facing_Application"])])
+
+    def test_the_same_shape_with_several(self):
+        answer = {"Domains": {"Domain": [{"Name": "A", "Projects": {"Project": [{"Name": "P1"}, {"Name": "P2"}]}},
+                                         {"Name": "B", "Projects": {"Project": {"Name": "P3"}}}]}}
+        session, _ = session_with({"/qcbin/rest/domains": answer})
+        self.assertEqual(session.domains(), [("A", ["P1", "P2"]), ("B", ["P3"])])
+
+    def test_a_domain_the_account_cannot_look_inside_lists_no_projects(self):
+        session, _ = session_with({"/qcbin/rest/domains": {"domains": ["SECRET"]}},
+                                  errors={"/qcbin/rest/domains/SECRET/projects": 401})
+        self.assertEqual(session.domains(), [("SECRET", [])])
+
     def test_counting_defects_in_another_project(self):
         session, opener = session_with({"/qcbin/rest/domains/OSAP/projects/Other/defects": {"TotalResults": 12345}})
         self.assertEqual(session.defect_count_in("OSAP", "Other"), 12345)

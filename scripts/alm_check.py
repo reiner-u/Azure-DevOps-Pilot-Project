@@ -89,8 +89,9 @@ def report(session, args):
         total = 0
         try:
             found = session.domains()
-        except alm.AlmError as e:
-            print(f"\ncould not list the domains: {e}")
+        except Exception as e:                      # a server whose answer is shaped differently again
+            print(f"\ncould not list the domains: {type(e).__name__}: {e}")
+            print("Run with --debug to see what ALM actually answered.")
             return 1
         print(f"\n{sum(len(p) for _d, p in found)} project(s) in {len(found)} domain(s) visible to this account:")
         for domain, projects in sorted(found):
