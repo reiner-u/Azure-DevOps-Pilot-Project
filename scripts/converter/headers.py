@@ -34,16 +34,16 @@ HEADER_PATTERNS = (
      "Author, Created By, User ID"),
     ("subject", r"subject",
      "Subject"),
-    ("pre", r"pre-? ?conditions?",
-     "Pre-condition, Preconditions, Pre condition"),
-    ("exe", r"execution",
-     "Execution, Execution Steps"),
+    ("pre", r"(?:(?:test )?(?:scenarios?|cases?) )?pre-? ?conditions?",
+     "Pre-condition, Preconditions, Pre condition, Scenario Pre-condition"),
+    ("exe", r"(?:(?:test )?(?:scenarios?|cases?) )?execution",
+     "Execution, Execution Steps, Execution / Validation / Business Rules"),
     ("notes", r"automation notes",
      "Automation Notes"),
     ("auto", r"automat",
      "Automated, Automatable"),
-    ("exp", r"expected results?",
-     "Expected Result, Expected Results (EN), Expected Result FR"),
+    ("exp", r"(?:(?:test )?(?:scenarios?|cases?) )?expected results?",
+     "Expected Result, Expected Results (EN), Expected Result FR, Scenario Expected Result"),
 )
 _COMPILED_PATTERNS = tuple((name, re.compile(pattern)) for name, pattern, _examples in HEADER_PATTERNS)
 
@@ -61,6 +61,12 @@ REQUIRED_FIELDS = ("id", "title", "exe", "exp")           # a sheet without all 
 FIELD_NAMES = dict(id="ID", br="business requirement", title="description", type="type", author="author",
                    subject="subject", pre="pre-condition", exe="execution", exp="expected result",
                    exp_fr="French expected result", auto="automated", notes="automation notes")
+
+# A column about WHEN something happened is never the thing itself. "Execution Date" is when someone ran the test,
+# not the steps; without this both the exact patterns and the typo-tolerant fallback read it as the steps, and a
+# document whose date column came first would quietly be converted from the wrong column.
+WHEN_NOT_WHAT = re.compile(r"\b(date|time|timestamp)\b", re.I)
+NEVER_A_DATE = ("pre", "exe", "exp", "title")
 
 # Columns that are never copied into the Description (the report lists them instead).
 IGNORED_COLUMN = re.compile(r"^(reviewed|review date|reviewer)")
@@ -111,9 +117,13 @@ def classify_fuzzy(header):
 
 
 def classify(header):
-    """Exact patterns first, then the typo-tolerant fallback."""
+    """Exact patterns first, then the typo-tolerant fallback, and never a date column as the content it dates."""
     name, language = classify_exact(header)
-    return (name, language) if name else classify_fuzzy(header)
+    if not name:
+        name, language = classify_fuzzy(header)
+    if name in NEVER_A_DATE and WHEN_NOT_WHAT.search(clean_header(header)):
+        return None, None
+    return name, language
 
 
 @dataclass

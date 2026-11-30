@@ -36,6 +36,25 @@ class ExactHeaders(unittest.TestCase):
         self.assertField("Automation Notes", "notes")
         self.assertField("Automated", "auto")
 
+    def test_a_scenario_prefix_on_the_steps_and_the_expected_result(self):
+        """Two documents from the licensing team failed conversion on exactly this: the description column was
+        allowed a "Test Scenario " prefix but the pre-condition and expected result columns were not."""
+        for header, field in (("Scenario Expected Result", "exp"), ("Scenario Pre-condition", "pre"),
+                              ("Test Case Expected Result", "exp"), ("Test Scenario Pre-condition", "pre"),
+                              ("Execution / Validation /Business Rules", "exe")):
+            self.assertEqual(headers.classify(header)[0], field, header)
+
+    def test_a_date_column_is_never_the_thing_it_dates(self):
+        """"Execution Date" is when someone ran the test, not the steps. The exact patterns rejected it but the
+        typo-tolerant fallback accepted it, and a document with that column first would convert the wrong one."""
+        for header in ("Execution Date", "Execution Date(optional)", "Creation Date(optional)",
+                       "Expected Result Date", "Pre-condition timestamp"):
+            self.assertEqual(headers.classify(header), (None, None), header)
+
+    def test_the_real_steps_column_still_matches(self):
+        for header in ("Execution", "Execution Steps", "Execution / Validation /Business Rules"):
+            self.assertEqual(headers.classify(header)[0], "exe", header)
+
     def test_unknown_and_empty_headers(self):
         self.assertEqual(headers.classify_exact("Comments"), (None, None))
         self.assertEqual(headers.classify_exact(None), (None, None))
