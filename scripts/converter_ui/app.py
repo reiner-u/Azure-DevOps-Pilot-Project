@@ -39,7 +39,7 @@ class App(tk.Tk):
         return f"{max(width, 760)}x{max(height, 520)}"
 
     def _build(self):
-        """Two tabs: the test case converter, and the ALM defect converter (a placeholder until it is built)."""
+        """Two tabs: the test case converter, and the ALM defect converter."""
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True, padx=4, pady=4)
         page = ttk.Frame(self.tabs)
@@ -107,7 +107,12 @@ class App(tk.Tk):
     def on_close(self):
         if self.busy and not messagebox.askyesno("Still working", "A conversion is running. Close anyway?"):
             return
+        if self.defects.busy and not messagebox.askyesno(
+                "Still working", "A defect migration is running. Closing stops it part-way; defects already done are "
+                                 "in the ledger, so running again carries on from there. Close anyway?"):
+            return
         self.save_settings()
+        self.defects.save()
         self.destroy()
 
     def destroy(self):

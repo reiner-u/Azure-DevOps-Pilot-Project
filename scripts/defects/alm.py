@@ -75,6 +75,24 @@ def query_for(**conditions):
     return "{" + "; ".join(parts) + "}" if parts else None
 
 
+def parse_defect_ids(text):
+    """'47696, 46705 48743' -> [47696, 46705, 48743]. Anything that is not a whole number raises ValueError naming it."""
+    ids = []
+    for part in re.split(r"[\s,;]+", text or ""):
+        if not part:
+            continue
+        if not part.isdigit():
+            raise ValueError(f"{part!r} is not a defect ID (IDs are whole numbers, separated by commas or spaces)")
+        if int(part) not in ids:
+            ids.append(int(part))
+    return ids
+
+
+def query_for_ids(ids):
+    """An ALM query for these defect IDs: [47696, 46705] -> "{id[47696 OR 46705]}"."""
+    return "{id[" + " OR ".join(str(i) for i in ids) + "]}" if ids else None
+
+
 def combine_queries(*queries):
     """Several ALM queries as one: the conditions go inside a single pair of braces, separated by semicolons."""
     parts = [q.strip().lstrip("{").rstrip("}").strip() for q in queries if q]

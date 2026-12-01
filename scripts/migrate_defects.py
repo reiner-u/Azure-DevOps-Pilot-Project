@@ -44,7 +44,11 @@ def build_parser():
     parser.add_argument("--status", help="only defects with this ALM status, e.g. \"Ready For Retest\"")
     parser.add_argument("--module", help="only defects in this module (the user-12 field)")
     parser.add_argument("--query", help="a raw ALM query, for anything the two options above do not cover")
-    parser.add_argument("--defect", type=int, help="just this one defect, by ALM ID")
+    parser.add_argument("--defect", help="just these defects, by ALM ID: one, or several separated by commas")
+    parser.add_argument("--area", help="the Area Path for the Bugs: a full path, or just the part after the project "
+                                       "(default: the one in local_config.json)")
+    parser.add_argument("--iteration", help="the Iteration Path for the Bugs, the same way (default: not set, so ADO "
+                                            "puts them in the project's root iteration)")
     parser.add_argument("--no-attachments", action="store_true", help="fields only, skip the files")
     parser.add_argument("--comments-to-discussion", action="store_true",
                         help="post ALM's comment thread to the Bug's Discussion, one comment per ALM comment, instead "
@@ -97,11 +101,18 @@ def main(argv=None):
         print("warning: alm_id_field is not set in ado_config.json, so bugs will carry no ALM ID and a run cannot be "
               "resumed or verified against Azure DevOps. Run --bug-fields to find it.\n")
 
-    area = area_path.DEFAULT
+    area = area_path.resolve(args.area)
+    iteration = area_path.compose(args.iteration) if args.iteration else ""
+    try:
+        ids = alm.parse_defect_ids(args.defect)
+    except ValueError as e:
+        print("--defect:", e)
+        return 1
     query = alm.combine_queries(alm.query_for(status=args.status, user_12=args.module), args.query,
-                                f"{{id[{args.defect}]}}" if args.defect else None)
+                                alm.query_for_ids(ids))
     print(f"ALM query: {query or '(everything)'}   limit {args.limit}")
     print(f"Area Path: {area}")
+    print(f"Iteration: {iteration or '(not set: the project root)'}")
     print(f"Mode:      {'CREATING work items in Azure DevOps' if args.create else 'dry run, nothing will be sent'}")
     print(f"Comments:  {'to the Discussion, one per ALM comment' if args.comments_to_discussion else 'in System Info'}")
     print(f"Ledger:    {args.ledger} ({len(ledger):,} already migrated)\n")
@@ -109,6 +120,15 @@ def main(argv=None):
     try:
         with alm_session(args, alm.load_config()) as source:
             target = ado.connect(ado_config, dry_run=not args.create, trace=args.debug)
+            if target.token:                  # read-only, so a dry run with a token checks them too
+                problems = target.check_paths(area, iteration)
+                if problems:
+                    for problem in problems:
+                        print("  ", problem)
+                    if args.create:
+                        print("\nStopped before creating anything.")
+                        return 1
+                    print()
             defects = list(source.defects(query=query, limit=args.limit))
             already = migration.already_in_ado(target, defects)
             if already is None:
@@ -134,7 +154,8 @@ def main(argv=None):
 
             results = migration.migrate(defects, source, target, area, ledger, progress,
                                         with_attachments=not args.no_attachments, already=already,
-                                        comments_to_discussion=args.comments_to_discussion)
+                                        comments_to_discussion=args.comments_to_discussion,
+                                        iteration_path=iteration)
     except alm.CookieFileError as e:
         print(e)
         return 1

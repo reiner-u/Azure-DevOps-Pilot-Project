@@ -2,7 +2,6 @@
 import os
 import subprocess
 import sys
-from tkinter import messagebox
 
 from converter import settings
 
@@ -16,6 +15,7 @@ SETTINGS_FILE = os.path.join(HERE, "gui_settings.json")    # next to the exe, or
 def open_path(path):
     """Open a file or folder with whatever the operating system uses."""
     if not os.path.exists(path):
+        from tkinter import messagebox      # imported here so the modules that only need the paths work without tkinter
         messagebox.showinfo("Not found", f"Nothing to open yet:\n{path}")
         return
     if hasattr(os, "startfile"):

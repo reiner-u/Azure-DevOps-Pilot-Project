@@ -77,6 +77,7 @@ def tags_for(defect):
 BUG_REFERENCE_NAMES = {
     "title": "System.Title",
     "area_path": "System.AreaPath",
+    "iteration_path": "System.IterationPath",
     "repro_steps": "Microsoft.VSTS.TCM.ReproSteps",
     "system_info": "Microsoft.VSTS.TCM.SystemInfo",
     "severity": "Microsoft.VSTS.Common.Severity",
@@ -225,7 +226,7 @@ def tags_from_alm(defect):
 
 
 def bug_fields_from_alm(defect, area_path, alm_id_field="", title_limit=TITLE_LIMIT, image_urls=None,
-                        comments_note=None):
+                        comments_note=None, iteration_path=""):
     """One ALM defect (as alm.fields_of returns it) -> {ADO reference name: value}, ready for a JSON Patch.
 
     Nothing is invented: a value with no mapping is left out, and the caller reports it. State is never set, because a
@@ -255,6 +256,7 @@ def bug_fields_from_alm(defect, area_path, alm_id_field="", title_limit=TITLE_LI
     fields = {
         names["title"]: title,
         names["area_path"]: area_path,
+        names["iteration_path"]: iteration_path,      # blank: left out, and ADO puts the Bug in the project's root
         names["repro_steps"]: defect.get("description") or "",
         names["system_info"]: "<br/>".join(lines),
         names["severity"]: mapped(SEVERITY_FROM_ALM, defect.get("severity")) or "",

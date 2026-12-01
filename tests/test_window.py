@@ -51,6 +51,8 @@ class WindowSize(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         settings_store.SETTINGS_FILE = os.path.join(self._tmp.name, "gui_settings.json")
+        from converter_ui import defect_settings
+        defect_settings.SETTINGS_FILE = os.path.join(self._tmp.name, "defect_settings.json")
         self.app = App()
         self.addCleanup(self.app.destroy)
         self.app.withdraw()
@@ -101,6 +103,8 @@ class HiddenWindow(unittest.TestCase):
                 os.makedirs(folder)
             fixtures.simple_document(os.path.join(source, "Login tests.xlsx"), fixtures.case(1, exp=None))
             settings_store.SETTINGS_FILE = os.path.join(tmp, "gui_settings.json")      # do not touch the real settings
+            from converter_ui import defect_settings
+            defect_settings.SETTINGS_FILE = os.path.join(tmp, "defect_settings.json")
             app = App()
             self.addCleanup(app.destroy)
             app.withdraw()
@@ -112,7 +116,8 @@ class HiddenWindow(unittest.TestCase):
                              ["Check Conversion Compatibility", "Convert selected"])
             self.assertEqual([app.tabs.tab(t, "text") for t in app.tabs.tabs()],
                              ["Test Case Converter", "ALM Defect Converter"])
-            self.assertEqual(app.defects.placeholder.cget("text"), "Work in Progress")
+            self.assertEqual([b.cget("text") for b in app.defects.buttons],
+                             ["Dry run (sends nothing)", "Create Bugs in Azure DevOps"])
             self.assertEqual(app.files.names(), ["Login tests.xlsx"])
             self.assertEqual(app.files.selected(), ["Login tests.xlsx"])         # not converted yet, so ticked
             app.start(True)

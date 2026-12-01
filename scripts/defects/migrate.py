@@ -52,7 +52,7 @@ def unmapped_values(defect):
 
 
 def migrate_defect(defect, alm_session, ado_session, area_path, ledger=None, with_attachments=True, already=None,
-                   comments_to_discussion=False):
+                   comments_to_discussion=False, iteration_path=""):
     """Create one Bug from one ALM defect, attachments and all. Never raises: returns a Migrated either way.
 
     `already` is {alm id: work item id} that Azure DevOps itself reports, or None when it could not be asked.
@@ -94,7 +94,7 @@ def migrate_defect(defect, alm_session, ado_session, area_path, ledger=None, wit
         note = (f"in the Discussion ({len(thread)} comment{'' if len(thread) == 1 else 's'} from ALM)"
                 if thread else None)
         fields = mapping.bug_fields_from_alm(defect, area_path, ado_session.config.alm_id_field,
-                                             image_urls=by_name, comments_note=note)
+                                             image_urls=by_name, comments_note=note, iteration_path=iteration_path)
         result.fields = fields
         result.comment_headers = [mapping.comment_header_text(c) or "(no author line in ALM)" for c in thread]
         result.work_item_id = ado_session.create_bug(fields, urls, comment=f"Attached to ALM defect {alm_id}")
@@ -127,7 +127,7 @@ def already_in_ado(ado_session, defects):
 
 
 def migrate(defects, alm_session, ado_session, area_path, ledger=None, progress=None, with_attachments=True,
-            already=None, comments_to_discussion=False):
+            already=None, comments_to_discussion=False, iteration_path=""):
     """Migrate each defect in turn. `progress(index, total, result)` is called after each one."""
     defects = list(defects)
     if already is None:
@@ -135,7 +135,7 @@ def migrate(defects, alm_session, ado_session, area_path, ledger=None, progress=
     results = []
     for index, defect in enumerate(defects, 1):
         result = migrate_defect(defect, alm_session, ado_session, area_path, ledger, with_attachments, already,
-                                comments_to_discussion)
+                                comments_to_discussion, iteration_path)
         results.append(result)
         if progress:
             progress(index, len(defects), result)

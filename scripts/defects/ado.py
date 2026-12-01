@@ -189,6 +189,33 @@ class AdoSession:
                 raise first from None
         return answer.get("id")
 
+    def path_exists(self, kind, full_path):
+        """Does this Area or Iteration path exist in the project? `kind` is "Areas" or "Iterations".
+
+        A Bug sent to a path that does not exist is refused, so without this a typo in the Area Path would fail every
+        defect of a run one at a time. A path is written from the project down (Project\\Team\\Sprint); the
+        classification API wants it from below the project, so the first part is dropped when it is the project."""
+        parts = [p for p in full_path.replace("/", "\\").split("\\") if p]
+        if parts and parts[0].lower() == self.config.project.lower():
+            parts = parts[1:]
+        tail = f"/_apis/wit/classificationnodes/{kind}" + "".join("/" + urllib.parse.quote(p) for p in parts)
+        try:
+            self.request("GET", self._project_url(tail))
+            return True
+        except AdoError as e:
+            if "HTTP 404" in str(e):
+                return False
+            raise
+
+    def check_paths(self, area_path, iteration_path=""):
+        """[what is wrong] with the Area and Iteration paths a run is about to use; [] when both exist."""
+        problems = []
+        for kind, label, path in (("Areas", "Area Path", area_path), ("Iterations", "Iteration Path", iteration_path)):
+            if path and not self.path_exists(kind, path):
+                problems.append(f"{label} {path!r} does not exist in {self.config.project}. Create it in Project "
+                                f"settings > Boards > Project configuration, or fix the spelling.")
+        return problems
+
     def existing_alm_ids(self, alm_ids, chunk=200):
         """Which of these ALM IDs are already in Azure DevOps -> {alm id: work item id}.
 
