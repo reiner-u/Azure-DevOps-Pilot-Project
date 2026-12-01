@@ -26,6 +26,8 @@ from converter.settings import SCRIPTS_DIR
 
 CONFIG_FILE = os.path.join(SCRIPTS_DIR, "ado_config.json")
 WORK_ITEM_TYPE = "Bug"
+COMMENTS_API_VERSION = "7.1-preview.4"       # the work item Comments endpoint is a preview API
+COMMENTS_FALLBACK_VERSION = "7.0-preview.3"  # what an older server accepts instead
 
 
 class AdoError(Exception):
@@ -90,6 +92,7 @@ class AdoSession:
     def __init__(self, config, token=None, opener=None, dry_run=True, trace=False):
         self.config, self.token, self.dry_run, self.trace = config, token, dry_run, trace
         self.created, self.uploaded_bytes = 0, 0        # what a run has done, for the summary at the end
+        self.comments_posted = 0
         if opener is not None:
             self.opener = opener
         elif not config.verify_ssl:
@@ -163,6 +166,27 @@ class AdoSession:
                 self.request("PATCH", self._url(f"/_apis/wit/workitems/{answer['id']}"), relations,
                              content_type="application/json-patch+json")
         self.created += 1
+        return answer.get("id")
+
+    def add_comment(self, work_item_id, html):
+        """Post one comment to a work item's Discussion. Returns its id, or None on a dry run.
+
+        It is posted as the owner of the token and dated now: Azure DevOps has no way to post as someone else or to
+        backdate a comment, which is why the text itself says who wrote it in ALM and when."""
+        self.comments_posted += 1
+        if self.dry_run:
+            return None
+        tail = f"/_apis/wit/workItems/{work_item_id}/comments"
+        try:
+            answer = self.request("POST", self._project_url(tail, **{"api-version": COMMENTS_API_VERSION}),
+                                  {"text": html})
+        except AdoError as first:
+            # the Comments endpoint is still a preview API, and servers differ on which preview they accept
+            try:
+                answer = self.request("POST", self._project_url(tail, **{"api-version": COMMENTS_FALLBACK_VERSION}),
+                                      {"text": html})
+            except AdoError:
+                raise first from None
         return answer.get("id")
 
     def existing_alm_ids(self, alm_ids, chunk=200):

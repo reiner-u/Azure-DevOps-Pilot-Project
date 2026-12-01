@@ -407,3 +407,163 @@ class TheFieldMapping(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ALM's real comment markup, with invented people: each comment opens with a bold "Name <user>, date:" header, and
+# every comment after the first is preceded by a bold line of underscores INSIDE the same <div> as the end of the one
+# before -- which is what makes a naive split leave broken tags behind.
+SEP = ('<font face="Arial"><span dir="ltr"><br /></span></font>'
+       '<font face="Arial" color="#000080"><span dir="ltr"><b>________________________________________</b></span></font>'
+       '<font face="Arial"><span dir="ltr"><br /></span></font>')
+
+
+def header(who, user, day):
+    return (f'<font face="Arial" color="#000080"><span dir="ltr"><b>{who} &lt;{user}&gt;, {day}:</b></span></font>')
+
+
+def words(text):
+    return f'<font face="Arial"><span dir="ltr"> {text}</span></font>'
+
+
+THREAD = ('<html><body>\n<div align="left" style="min-height:9pt"></div>\n'
+          f'<div align="left">{header("Ann Lee", "leea", "9/1/2026")}{words("First note.")}\n</div>\n'
+          f'<div align="left">{SEP}{header("Bo Chen", "chenb", "9/2/2026")}{words("Second, with a picture.")}\n</div>\n'
+          '<div align="left"><img src="file://[IMAGE_BASE_PATH_PLACEHOLDER]shot.png" width="10" /></div>\n'
+          f'<div align="left">{SEP}{header("Ann Lee", "leea", "9/3/2026")}{words("Third.")}\n</div>\n</body></html>')
+
+
+class SplittingTheCommentThread(unittest.TestCase):
+    def setUp(self):
+        self.comments = mapping.split_alm_comments(THREAD)
+
+    def test_one_comment_per_alm_header_oldest_first(self):
+        self.assertEqual([mapping.comment_header_text(c) for c in self.comments],
+                         ["Ann Lee <leea>, 9/1/2026", "Bo Chen <chenb>, 9/2/2026", "Ann Lee <leea>, 9/3/2026"])
+
+    def test_each_comment_keeps_its_own_text_and_only_its_own(self):
+        first, second, third = self.comments
+        self.assertIn("First note.", first)
+        self.assertNotIn("Second", first)
+        self.assertIn("Second, with a picture.", second)
+        self.assertIn("Third.", third)
+
+    def test_a_picture_stays_with_the_comment_it_follows(self):
+        self.assertEqual(["shot.png" in c for c in self.comments], [False, True, False])
+
+    def test_the_underscore_separators_are_dropped(self):
+        self.assertFalse(any("_____" in c for c in self.comments))
+
+    def test_every_piece_nests_properly_and_has_no_page_wrapper(self):
+        """Counting is not enough: '</div> ... <div>' balances by count and is still broken, so walk the tags."""
+        import re
+        for comment in self.comments:
+            depth = 0
+            for tag in re.findall(r"<div\b[^>]*>|</div>", comment):
+                depth += -1 if tag.startswith("</") else 1
+                self.assertGreaterEqual(depth, 0, f"closes a div it never opened: {comment}")
+            self.assertEqual(depth, 0, f"leaves a div open: {comment}")
+            self.assertFalse(comment.rstrip().endswith('<div align="left">'), comment)
+            self.assertNotIn("<html", comment)
+            self.assertNotIn("<body", comment)
+
+    def test_a_thread_without_alm_headers_comes_back_whole(self):
+        self.assertEqual(len(mapping.split_alm_comments("<html><body><div>Just a note.</div></body></html>")), 1)
+
+    def test_an_empty_thread_is_no_comments(self):
+        self.assertEqual(mapping.split_alm_comments(""), [])
+        self.assertEqual(mapping.split_alm_comments("<html><body><div></div></body></html>"), [])
+
+    def test_text_written_before_the_first_header_is_kept_rather_than_lost(self):
+        comments = mapping.split_alm_comments(f"<div>An early note with no author.</div>{THREAD}")
+        self.assertEqual(len(comments), 4)
+        self.assertEqual(mapping.comment_header_text(comments[0]), "")
+        self.assertIn("An early note", comments[0])
+
+
+class PostingAComment(unittest.TestCase):
+    def test_a_comment_goes_to_the_work_items_comments_endpoint(self):
+        target, opener = ado_session({"/_apis/wit/workItems/5/comments": {"id": 1}})
+        self.assertEqual(target.add_comment(5, "<p>hello</p>"), 1)
+        call = opener.calls[-1]
+        self.assertTrue(call["path"].endswith("/Demo/_apis/wit/workItems/5/comments"))
+        self.assertIn("api-version=7.1-preview.4", call["url"])
+        self.assertEqual(json.loads(call["body"]), {"text": "<p>hello</p>"})
+
+    def test_a_dry_run_posts_nothing_but_still_counts(self):
+        target, opener = ado_session(dry_run=True, token=None)
+        self.assertIsNone(target.add_comment(5, "x"))
+        self.assertEqual(opener.calls, [])
+        self.assertEqual(target.comments_posted, 1)
+
+    def test_a_server_that_rejects_the_newer_preview_gets_the_older_one(self):
+        target, opener = ado_session({"/_apis/wit/workItems/5/comments": {"id": 2}})
+        real = target.request
+
+        def refuse_the_newer(method, url, body=None, content_type="application/json"):
+            if "7.1-preview.4" in url:
+                raise ado.AdoError("api-version not supported")
+            return real(method, url, body, content_type)
+        target.request = refuse_the_newer
+        self.assertEqual(target.add_comment(5, "x"), 2)
+        self.assertIn("api-version=7.0-preview.3", opener.calls[-1]["url"])
+
+
+class CommentsToTheDiscussion(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.ledger = Ledger(os.path.join(self.dir.name, "ledger.jsonl"))
+        self.source, _ = session_with({
+            "/qcbin/rest/domains/D/projects/P/defects/19548/attachments":
+                {"entities": [entity(name="shot.png", **{"file-size": "9"})]},
+            "/qcbin/rest/domains/D/projects/P/defects/19548/attachments/shot.png": b"123456789"})
+        self.defect = dict(DEFECT, **{"dev-comments": THREAD})
+
+    def run_with(self, answers=None, errors=None, flag=True):
+        target, opener = ado_session(dict({
+            "/_apis/wit/attachments": {"url": "https://dev.azure.com/demo/_apis/wit/att/abc"},
+            "/_apis/wit/workitems/$Bug": {"id": 77},
+            "/_apis/wit/workItems/77/comments": {"id": 1}}, **(answers or {})), errors)
+        result = migration.migrate_defect(self.defect, self.source, target, "A", self.ledger,
+                                          comments_to_discussion=flag)
+        posted = [json.loads(c["body"])["text"] for c in opener.calls if c["path"].endswith("/comments")]
+        return result, posted
+
+    def test_each_alm_comment_becomes_one_discussion_comment_in_order(self):
+        result, posted = self.run_with()
+        self.assertEqual((result.work_item_id, result.comments), (77, 3))
+        self.assertEqual(len(posted), 3)
+        self.assertTrue(posted[0].startswith("<p><i>From ALM defect 19548, comment 1 of 3</i></p>"))
+        self.assertIn("Ann Lee &lt;leea&gt;, 9/1/2026", posted[0])
+        self.assertIn("Third.", posted[2])
+
+    def test_the_picture_in_a_comment_points_at_the_uploaded_attachment(self):
+        _result, posted = self.run_with()
+        self.assertIn('src="https://dev.azure.com/demo/_apis/wit/att/abc"', posted[1])
+        self.assertNotIn("IMAGE_BASE_PATH_PLACEHOLDER", "".join(posted))
+
+    def test_system_info_points_to_the_discussion_instead_of_repeating_it(self):
+        result, _posted = self.run_with()
+        system_info = result.fields["Microsoft.VSTS.TCM.SystemInfo"]
+        self.assertIn("Comments: in the Discussion (3 comments from ALM)", system_info)
+        self.assertNotIn("First note.", system_info)
+
+    def test_a_comment_that_fails_leaves_the_bug_created_and_recorded(self):
+        result, _posted = self.run_with(errors={"/_apis/wit/workItems/77/comments": 500})
+        self.assertEqual(result.work_item_id, 77)
+        self.assertEqual(result.failed, "")
+        self.assertIn("only 0 of 3 comments posted", result.comment_error)
+        self.assertIn("19548", self.ledger)          # so a re-run cannot create the Bug a second time
+
+    def test_without_the_flag_nothing_changes(self):
+        result, posted = self.run_with(flag=False)
+        self.assertEqual(posted, [])
+        self.assertEqual(result.comments, 0)
+        self.assertIn("First note.", result.fields["Microsoft.VSTS.TCM.SystemInfo"])
+
+    def test_a_dry_run_counts_the_comments_and_shows_their_headers(self):
+        target, opener = ado_session(dry_run=True, token=None)
+        result = migration.migrate_defect(self.defect, self.source, target, "A", None, comments_to_discussion=True)
+        self.assertEqual(result.comments, 3)
+        self.assertEqual(result.comment_headers[1], "Bo Chen <chenb>, 9/2/2026")
+        self.assertFalse(any(c["path"].endswith("/comments") for c in opener.calls))

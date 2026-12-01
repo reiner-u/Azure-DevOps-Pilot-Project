@@ -6,6 +6,7 @@ sending anything to Azure DevOps.
     python scripts\\migrate_defects.py --bug-fields                     what our Bug's fields are really called
     python scripts\\migrate_defects.py --status "Ready For Retest" --limit 10
     python scripts\\migrate_defects.py --status "Ready For Retest" --limit 10 --create      the pilot
+    python scripts\\migrate_defects.py --defect 47696 --comments-to-discussion --create   comments in the Discussion
     python scripts\\migrate_defects.py --verify                         compare the ledger with what ADO has
 
 ALM: ALM_CLIENT_ID + ALM_API_KEY_SECRET, or ALM_USER + ALM_PASSWORD, or --cookie-file while an API key is arranged.
@@ -45,6 +46,10 @@ def build_parser():
     parser.add_argument("--query", help="a raw ALM query, for anything the two options above do not cover")
     parser.add_argument("--defect", type=int, help="just this one defect, by ALM ID")
     parser.add_argument("--no-attachments", action="store_true", help="fields only, skip the files")
+    parser.add_argument("--comments-to-discussion", action="store_true",
+                        help="post ALM's comment thread to the Bug's Discussion, one comment per ALM comment, instead "
+                             "of putting it in System Info. Each is posted as you and dated now (ADO cannot backdate "
+                             "or post as someone else), so its first line names the ALM author and date")
     parser.add_argument("--cookie-file", help="borrow a signed-in ALM browser session (read only)")
     parser.add_argument("--ledger", default=LEDGER_FILE, help=f"where the record of migrated defects lives")
     parser.add_argument("--bug-fields", action="store_true", help="print our Bug's field names and stop")
@@ -98,6 +103,7 @@ def main(argv=None):
     print(f"ALM query: {query or '(everything)'}   limit {args.limit}")
     print(f"Area Path: {area}")
     print(f"Mode:      {'CREATING work items in Azure DevOps' if args.create else 'dry run, nothing will be sent'}")
+    print(f"Comments:  {'to the Discussion, one per ALM comment' if args.comments_to_discussion else 'in System Info'}")
     print(f"Ledger:    {args.ledger} ({len(ledger):,} already migrated)\n")
 
     try:
@@ -120,11 +126,15 @@ def main(argv=None):
                     print(f"   {index:>4}. ALM {result.alm_id:<8} FAILED: {result.failed[:120]}")
                 else:
                     made = f"-> work item {result.work_item_id}" if result.work_item_id else "(dry run)"
-                    print(f"   {index:>4}. ALM {result.alm_id:<8} {result.files} file(s), "
+                    said = f", {result.comments} comment(s)" if result.comments else ""
+                    print(f"   {index:>4}. ALM {result.alm_id:<8} {result.files} file(s){said}, "
                           f"{human_bytes(result.bytes):>9}  {made}")
+                    if result.comment_error:
+                        print(f"         WARNING: {result.comment_error[:200]}")
 
             results = migration.migrate(defects, source, target, area, ledger, progress,
-                                        with_attachments=not args.no_attachments, already=already)
+                                        with_attachments=not args.no_attachments, already=already,
+                                        comments_to_discussion=args.comments_to_discussion)
     except alm.CookieFileError as e:
         print(e)
         return 1
@@ -144,9 +154,15 @@ def main(argv=None):
         if result.attachment_names:
             print(f"   {'attachments':34} {', '.join(result.attachment_names)}")
         print(f"   {'(state)':34} not set: a work item is always created in its initial state")
+        for number, header in enumerate(result.comment_headers, 1):
+            print(f"   {'(discussion comment ' + str(number) + ')':34} {header}")
     summary = migration.summarise(results)
     print(f"\n{summary['defects']} defect(s): {summary['created']} created, {summary['skipped']} skipped, "
           f"{summary['failed']} failed")
+    if summary["comments"] or summary["comment_errors"]:
+        print(f"   comments to the Discussion: {summary['comments']}"
+              + (f", {summary['comment_errors']} bug(s) missing some -- see the WARNING lines" if summary["comment_errors"]
+                 else ""))
     print(f"   attachments {summary['files']}, {human_bytes(summary['bytes'])}, "
           f"{summary['seconds']:.0f} seconds ({summary['seconds'] / max(1, summary['defects']):.1f} s per defect)")
     if summary["unmapped"]:

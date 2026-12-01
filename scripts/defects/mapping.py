@@ -21,6 +21,8 @@ project, because process templates differ):
   * HTML fields (Repro Steps, System Info, Description) keep their markup, so line breaks have to be <p> or <br/>;
   * the imported items are not saved until "Save items" is clicked.
 """
+import html as html_text
+import re
 
 MAX_ROWS_PER_IMPORT = 1000               # ADO's limit for one CSV import
 
@@ -133,6 +135,78 @@ def point_images_at_ado(html, image_urls):
     return html
 
 
+# ----- ALM's comment thread, as one Azure DevOps comment per ALM comment ---------------------------------------------
+# ALM keeps a defect's whole conversation in one HTML field, dev-comments. Each comment opens with a header ALM writes:
+#     <b>Mandy Zhang &lt;zhangman&gt;, 6/9/2026:</b>
+# and every comment after the first is preceded by a bold line of underscores. The separator and the next header sit
+# INSIDE the same <div> as the end of the comment before, so the thread is cut just before each header's <font>, the
+# separators are dropped (each ADO comment is its own box), and the <div>s are re-balanced on both sides of each cut.
+COMMENT_HEADER = re.compile(r"<b>\s*([^<>]{1,80}?&lt;[\w.\-]+&gt;\s*,\s*\d{1,2}/\d{1,2}/\d{2,4})\s*:", re.I)
+_SEPARATOR = re.compile(r"<font[^>]*>\s*<span[^>]*>\s*<b>\s*_{5,}\s*</b>\s*</span>\s*</font>", re.I)
+_EMPTY_LINE = r"<font[^>]*>\s*<span[^>]*>\s*<br\s*/?>\s*</span>\s*</font>"
+# what can dangle at the end of a cut: blank lines, empty or closing <div>s, and the opening <div> of the NEXT comment
+_TRAILING_EMPTIES = re.compile(r"(?:\s|" + _EMPTY_LINE + r"|<div[^>]*>\s*</div>|</div>|<div[^>]*>)+$", re.I)
+_DIV_TAG = re.compile(r"<div\b[^>]*>|</div>", re.I)
+_EMPTY_DIV = re.compile(r"<div[^>]*>\s*</div>", re.I)
+_WRAPPER = re.compile(r"</?(?:html|body)[^>]*>", re.I)
+
+
+def _balanced(chunk):
+    """Open and close <div>s so a piece cut out of the middle of ALM's markup stands on its own.
+
+    Counting is not enough: a piece can open with the </div> of the <div> its header sat in and end with the <div> of
+    the next comment, which balances by count and is still broken. So the tags are walked in order."""
+    chunk = _TRAILING_EMPTIES.sub("", chunk)
+    missing_openers, depth = 0, 0
+    for tag in _DIV_TAG.findall(chunk):
+        if tag.startswith("</"):
+            if depth:
+                depth -= 1
+            else:
+                missing_openers += 1          # closes a <div> that was opened before the cut
+        else:
+            depth += 1
+    chunk = "<div>" * missing_openers + chunk + "</div>" * depth
+    return _EMPTY_DIV.sub("", chunk).strip()
+
+
+def _has_content(chunk):
+    text = html_text.unescape(re.sub(r"<[^>]+>", "", chunk)).replace("\xa0", " ").strip()
+    return bool(text) or "<img" in chunk.lower()
+
+
+def split_alm_comments(thread):
+    """ALM's comment field -> [one HTML string per comment], oldest first, each still starting with ALM's own
+    author-and-date header. A thread with no ALM headers comes back whole, as one comment; an empty one as []."""
+    if not thread:
+        return []
+    thread = _SEPARATOR.sub("", _WRAPPER.sub("", thread))
+    cuts = []
+    for match in COMMENT_HEADER.finditer(thread):
+        start = thread.rfind("<font", cuts[-1] if cuts else 0, match.start())
+        cuts.append(start if start != -1 else match.start())
+    if not cuts:
+        whole = _balanced(thread)
+        return [whole] if _has_content(whole) else []
+    pieces = [thread[:cuts[0]]] + [thread[a:b] for a, b in zip(cuts, cuts[1:] + [len(thread)])]
+    # the piece before the first header is usually an empty spacer <div>; if it holds text, it is kept as a comment
+    # of its own (one written before ALM started stamping authors), so nothing is lost
+    return [c for c in (_balanced(piece) for piece in pieces) if _has_content(c)]
+
+
+def comment_header_text(comment):
+    """'Mandy Zhang <zhangman>, 6/9/2026' from one split comment, or '' when it has no ALM header."""
+    match = COMMENT_HEADER.search(comment)
+    return html_text.unescape(match.group(1)).strip() if match else ""
+
+
+def discussion_comment(alm_id, index, total, comment):
+    """The text posted to the Discussion. It goes up as whoever owns the token, dated now -- Azure DevOps cannot post
+    as someone else or backdate a comment -- so the first line says where it came from. ALM's own author-and-date
+    header follows straight after it, untouched."""
+    return f"<p><i>From ALM defect {alm_id}, comment {index} of {total}</i></p>{comment}"
+
+
 def alm_label(key):
     """A readable name for an ALM field, or the field's own name when nobody has worked out what it is yet."""
     from .alm import DEFECT_FIELDS
@@ -150,11 +224,13 @@ def tags_from_alm(defect):
     return "; ".join(tags)
 
 
-def bug_fields_from_alm(defect, area_path, alm_id_field="", title_limit=TITLE_LIMIT, image_urls=None):
+def bug_fields_from_alm(defect, area_path, alm_id_field="", title_limit=TITLE_LIMIT, image_urls=None,
+                        comments_note=None):
     """One ALM defect (as alm.fields_of returns it) -> {ADO reference name: value}, ready for a JSON Patch.
 
     Nothing is invented: a value with no mapping is left out, and the caller reports it. State is never set, because a
-    work item cannot be created in anything but its type's initial state."""
+    work item cannot be created in anything but its type's initial state. `comments_note`, when given, replaces the
+    comment thread in System Info -- used when the thread is posted to the Discussion instead."""
     names = BUG_REFERENCE_NAMES
     title = (defect.get("name") or f"(no summary in ALM, defect {defect.get('id')})").strip()
     full_title = title if len(title) > title_limit else None
@@ -166,6 +242,8 @@ def bug_fields_from_alm(defect, area_path, alm_id_field="", title_limit=TITLE_LI
         if defect.get(key):
             defect[key] = point_images_at_ado(defect[key], image_urls)
 
+    if comments_note and defect.get("dev-comments"):
+        defect["dev-comments"] = comments_note
     lines = [f"{label}: {defect[key]}" for label, key in SYSTEM_INFO_LINES if defect.get(key)]
     named = {key for _label, key in SYSTEM_INFO_LINES} | USED_DIRECTLY | ALM_INTERNALS
     for key in sorted(defect):                     # anything else ALM filled in, so nothing is quietly lost

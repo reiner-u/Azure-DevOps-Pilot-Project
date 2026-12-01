@@ -32,6 +32,9 @@ class Migrated:
     unmapped: list = field(default_factory=list)    # values ALM had that we have no ADO value for
     fields: dict = field(default_factory=dict)      # what would be written to the Bug, so a dry run can show it
     attachment_names: list = field(default_factory=list)
+    comments: int = 0                       # comments posted (or, on a dry run, that would be) to the Discussion
+    comment_headers: list = field(default_factory=list)   # ALM's author-and-date line of each, for --show
+    comment_error: str = ""                 # the bug was created, but not every comment made it
 
     @property
     def done(self):
@@ -48,13 +51,18 @@ def unmapped_values(defect):
     return missing
 
 
-def migrate_defect(defect, alm_session, ado_session, area_path, ledger=None, with_attachments=True, already=None):
+def migrate_defect(defect, alm_session, ado_session, area_path, ledger=None, with_attachments=True, already=None,
+                   comments_to_discussion=False):
     """Create one Bug from one ALM defect, attachments and all. Never raises: returns a Migrated either way.
 
     `already` is {alm id: work item id} that Azure DevOps itself reports, or None when it could not be asked.
     When it could be asked it is the authority, in both directions: a defect it has is skipped, and a defect it does
     NOT have is migrated even if the ledger claims otherwise -- which is what happens after someone deletes the work
-    items and runs again."""
+    items and runs again.
+
+    With `comments_to_discussion`, ALM's comment thread goes to the Bug's Discussion as one comment per ALM comment
+    instead of into System Info. The comments are posted after the Bug is created AND recorded in the ledger, so a
+    comment that fails can never lead to the Bug being created twice; it is reported in comment_error instead."""
     alm_id = str(defect.get("id"))
     started = time.perf_counter()
     result = Migrated(alm_id=alm_id, unmapped=unmapped_values(defect))
@@ -80,12 +88,26 @@ def migrate_defect(defect, alm_session, ado_session, area_path, ledger=None, wit
                 if url:
                     urls.append(url)
                     by_name[name] = url          # so a picture embedded in the text can point at it
+        thread = []
+        if comments_to_discussion and defect.get("dev-comments"):
+            thread = mapping.split_alm_comments(mapping.point_images_at_ado(defect["dev-comments"], by_name))
+        note = (f"in the Discussion ({len(thread)} comment{'' if len(thread) == 1 else 's'} from ALM)"
+                if thread else None)
         fields = mapping.bug_fields_from_alm(defect, area_path, ado_session.config.alm_id_field,
-                                             image_urls=by_name)
+                                             image_urls=by_name, comments_note=note)
         result.fields = fields
+        result.comment_headers = [mapping.comment_header_text(c) or "(no author line in ALM)" for c in thread]
         result.work_item_id = ado_session.create_bug(fields, urls, comment=f"Attached to ALM defect {alm_id}")
         if ledger is not None and not ado_session.dry_run:
             ledger.record(alm_id, result.work_item_id, result.files, result.bytes)
+        for index, comment in enumerate(thread, 1):
+            try:
+                ado_session.add_comment(result.work_item_id, mapping.discussion_comment(alm_id, index, len(thread),
+                                                                                        comment))
+                result.comments += 1
+            except AdoError as e:
+                result.comment_error = f"Bug created, but only {result.comments} of {len(thread)} comments posted: {e}"
+                break
     except (AlmError, AdoError) as e:
         result.failed = str(e)
     except Exception as e:                   # one bad defect must never stop a run of thousands
@@ -105,14 +127,15 @@ def already_in_ado(ado_session, defects):
 
 
 def migrate(defects, alm_session, ado_session, area_path, ledger=None, progress=None, with_attachments=True,
-            already=None):
+            already=None, comments_to_discussion=False):
     """Migrate each defect in turn. `progress(index, total, result)` is called after each one."""
     defects = list(defects)
     if already is None:
         already = already_in_ado(ado_session, defects)
     results = []
     for index, defect in enumerate(defects, 1):
-        result = migrate_defect(defect, alm_session, ado_session, area_path, ledger, with_attachments, already)
+        result = migrate_defect(defect, alm_session, ado_session, area_path, ledger, with_attachments, already,
+                                comments_to_discussion)
         results.append(result)
         if progress:
             progress(index, len(defects), result)
@@ -131,6 +154,8 @@ def summarise(results):
         "skipped": len(skipped),
         "files": sum(r.files for r in results),
         "bytes": sum(r.bytes for r in results),
+        "comments": sum(r.comments for r in results),
+        "comment_errors": sum(1 for r in results if r.comment_error),
         "seconds": sum(r.seconds for r in results),
         "unmapped": sorted({u for r in results for u in r.unmapped}),
     }
