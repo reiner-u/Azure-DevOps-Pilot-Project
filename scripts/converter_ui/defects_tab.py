@@ -6,14 +6,14 @@ happened to each defect.
 
 The engine is the command line's (defects.migrate through defect_runner), so a run here and a run of
 migrate_defects.py do exactly the same thing. The personal access token is never saved: it stays in the window until it
-closes, or comes from ADO_PAT.
+closes -- unless "Remember the token" is ticked, which keeps it in Windows Credential Manager (never in a file).
 """
 import os
 import tkinter as tk
 from dataclasses import fields
 from tkinter import filedialog, messagebox, ttk
 
-from defects import ado
+from defects import ado, credential_store
 
 from . import defect_settings
 from .defect_runner import DefectRunner, defect_details, human_bytes, outcome, run_summary
@@ -24,12 +24,14 @@ TAB_TITLE = "ALM Defect Converter"
 DRY_RUN_TEXT = "Dry run (sends nothing)"
 CREATE_TEXT = "Create Bugs in Azure DevOps"
 SECONDS_PER_DEFECT = 2          # measured on the pilot (1.6-2.9 s), for the warning before a long run
+STORE = credential_store        # where a remembered token goes; tests put a fake here
 
 
 class DefectsTab(ttk.Frame):
-    def __init__(self, parent, settings_file=None):
+    def __init__(self, parent, settings_file=None, store=None):
         super().__init__(parent)
         self.settings_file = settings_file
+        self.store = store or STORE
         self.runner = DefectRunner()
         self.factories = {}           # tests swap in fake ALM and ADO sessions here
         self.busy = False
@@ -39,9 +41,11 @@ class DefectsTab(ttk.Frame):
         for item in fields(defect_settings.DefectSettings):
             value = getattr(saved, item.name)
             self.vars[item.name] = tk.BooleanVar(value=value) if isinstance(value, bool) else tk.StringVar(value=value)
-        token = ado.token_from_environment() or ""
-        self.token = tk.StringVar(value=token)
-        self.token_source = "from ADO_PAT" if token else "not saved; stays until the window closes"
+        token, source = ado.find_token(self.store)
+        self.token = tk.StringVar(value=token or "")
+        if source == ado.TOKEN_FROM_STORE:
+            self.vars["remember_sign_in"].set(True)        # the box shows what is really kept
+        self.token_note = tk.StringVar(value=self._token_note(source))
         self._build()
         self._poll_job = self.after(100, self.poll)
 
@@ -51,6 +55,42 @@ class DefectsTab(ttk.Frame):
 
     def save(self):
         defect_settings.save(self.settings(), self.settings_file)
+        if self.vars["remember_sign_in"].get():
+            self._keep_token()            # a token pasted or changed since the box was ticked is kept too
+
+    # ----- the token ------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _token_note(source):
+        where = {ado.TOKEN_FROM_ENVIRONMENT: "from ADO_PAT, for this session only",
+                 ado.TOKEN_FROM_STORE: "kept in Windows Credential Manager on this computer"}.get(
+                     source, "not kept anywhere, so it is forgotten when the window closes")
+        return f"Token: {where}. The ALM cookie lasts about an hour."
+
+    def _remember_changed(self):
+        """Ticked: keep the token now. Unticked: remove the kept one now. The box always matches what is kept."""
+        if self.vars["remember_sign_in"].get():
+            if not self.token.get().strip():
+                self.vars["remember_sign_in"].set(False)
+                messagebox.showinfo("Nothing to remember", "Paste the token into the box first, then tick.")
+                return
+            self._keep_token()
+        else:
+            self.store.forget()
+            self.token_note.set(self._token_note(
+                ado.TOKEN_FROM_ENVIRONMENT if ado.token_from_environment() else None))
+        defect_settings.save(self.settings(), self.settings_file)
+
+    def _keep_token(self):
+        token = self.token.get().strip()
+        if not token or not self.store.available():
+            return
+        try:
+            if self.store.load() != token:
+                self.store.save(token)
+            self.token_note.set(self._token_note(ado.TOKEN_FROM_STORE))
+        except credential_store.CredentialStoreError as e:
+            self.vars["remember_sign_in"].set(False)
+            messagebox.showwarning("Not remembered", f"The token was not kept: {e}")
 
     # ----- layout ---------------------------------------------------------------------------------------------------------
     def _build(self):
@@ -94,8 +134,13 @@ class DefectsTab(ttk.Frame):
         ttk.Entry(cookie, textvariable=self.vars["cookie_file"]).grid(row=0, column=0, sticky="ew")
         ttk.Button(cookie, text="Browse...", command=self._browse_cookie).grid(row=0, column=1, padx=(4, 0))
         self.token_entry = self._entry_row(frame, 6, "ADO personal access token", None, show="•")
-        ttk.Label(frame, text=f"Token: {self.token_source}. The cookie lasts about an hour.",
-                  foreground="#555").grid(row=7, column=0, columnspan=2, sticky="w", padx=6, pady=(0, 4))
+        self.remember = ttk.Checkbutton(frame, text="Remember the token on this computer",
+                                        variable=self.vars["remember_sign_in"], command=self._remember_changed)
+        self.remember.grid(row=7, column=1, sticky="w", padx=6, pady=(0, 2))
+        if not self.store.available():
+            self.remember.state(["disabled"])        # only Windows has a Credential Manager to keep it in
+        ttk.Label(frame, textvariable=self.token_note, foreground="#555").grid(
+            row=8, column=0, columnspan=2, sticky="w", padx=6, pady=(0, 4))
         return frame
 
     def _path_row(self, frame, row, label, name):

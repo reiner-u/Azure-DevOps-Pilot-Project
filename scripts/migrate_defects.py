@@ -10,7 +10,8 @@ sending anything to Azure DevOps.
     python scripts\\migrate_defects.py --verify                         compare the ledger with what ADO has
 
 ALM: ALM_CLIENT_ID + ALM_API_KEY_SECRET, or ALM_USER + ALM_PASSWORD, or --cookie-file while an API key is arranged.
-ADO: ADO_PAT, a personal access token with Work Items (read & write). Neither is ever read from a file in this folder.
+ADO: a personal access token with Work Items (read & write): kept in Windows Credential Manager with --save-token, or
+     set as ADO_PAT for one session (ADO_PAT wins when both exist). Neither is ever read from a file in this folder.
 
 Each attachment goes from ALM into memory and straight to Azure DevOps; nothing large is written to disk. Every
 migrated defect is written to the ledger as it finishes, so a stopped run resumes where it left off.
@@ -22,7 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from converter import area as area_path                                  # noqa: E402
-from defects import ado, alm, mapping, migrate as migration              # noqa: E402
+from defects import ado, alm, credential_store, mapping, migrate as migration    # noqa: E402
 from defects.ledger import Ledger                                        # noqa: E402
 
 LEDGER_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reports",
@@ -57,6 +58,10 @@ def build_parser():
     parser.add_argument("--cookie-file", help="borrow a signed-in ALM browser session (read only)")
     parser.add_argument("--ledger", default=LEDGER_FILE, help=f"where the record of migrated defects lives")
     parser.add_argument("--bug-fields", action="store_true", help="print our Bug's field names and stop")
+    parser.add_argument("--save-token", action="store_true",
+                        help="ask for your ADO personal access token (typed, not shown) and keep it in Windows "
+                             "Credential Manager, so it never has to be set again on this computer")
+    parser.add_argument("--forget-token", action="store_true", help="remove the token kept in Credential Manager")
     parser.add_argument("--verify", action="store_true", help="compare the ledger with what Azure DevOps has")
     parser.add_argument("--show", nargs="?", type=int, const=1, metavar="N",
                         help="print every field of the first N defects exactly as they would be written to the Bug "
@@ -71,8 +76,28 @@ def alm_session(args, config):
     return alm.connect(config, trace=args.debug)
 
 
+def keep_token():
+    import getpass
+    token = getpass.getpass("ADO personal access token (not shown as you type or paste): ").strip()
+    if not token:
+        print("Nothing typed; nothing saved.")
+        return 1
+    try:
+        credential_store.save(token)
+    except credential_store.CredentialStoreError as e:
+        print("Not saved:", e)
+        return 1
+    print(f"Saved in Windows Credential Manager as {credential_store.TARGET!r}. Remove it with --forget-token.")
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.save_token:
+        return keep_token()
+    if args.forget_token:
+        print("Removed from Windows Credential Manager." if credential_store.forget() else "There was no saved token.")
+        return 0
     try:
         ado_config = ado.load_config()
     except ado.AdoError as e:
@@ -115,6 +140,8 @@ def main(argv=None):
     print(f"Iteration: {iteration or '(not set: the project root)'}")
     print(f"Mode:      {'CREATING work items in Azure DevOps' if args.create else 'dry run, nothing will be sent'}")
     print(f"Comments:  {'to the Discussion, one per ALM comment' if args.comments_to_discussion else 'in System Info'}")
+    token_source = ado.find_token()[1]
+    print(f"Token:     {('from ' + token_source) if token_source else 'none (fine for a dry run; --save-token to keep one)'}")
     print(f"Ledger:    {args.ledger} ({len(ledger):,} already migrated)\n")
 
     try:

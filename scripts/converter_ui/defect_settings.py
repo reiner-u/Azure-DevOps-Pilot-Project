@@ -3,8 +3,9 @@
 Kept apart from gui_settings.json on purpose: the Test Case Converter tab rewrites that file whole every time it saves,
 which would wipe these.
 
-NOT SECRETS. The personal access token is never written here or anywhere else: it lives in the window for as long as the
-window is open (or comes from ADO_PAT). The ALM cookie is remembered only as the path of the file that holds it.
+NOT SECRETS. The personal access token is never written here. When the person ticks "Remember the token", it goes to
+Windows Credential Manager (defects.credential_store), encrypted under their Windows login; this file only records that
+they ticked it. The ALM cookie is remembered only as the path of the file that holds it.
 
 No tkinter in here, so every rule about what makes a run valid can be tested without a window.
 """
@@ -49,6 +50,7 @@ class DefectSettings:
     # how
     comments_to_discussion: bool = False
     with_attachments: bool = True
+    remember_sign_in: bool = False        # keep the token in Windows Credential Manager -- the choice, never the token
 
     # ----- what a run uses ------------------------------------------------------------------------------------------
     @property

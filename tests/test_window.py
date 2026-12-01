@@ -51,8 +51,11 @@ class WindowSize(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         settings_store.SETTINGS_FILE = os.path.join(self._tmp.name, "gui_settings.json")
-        from converter_ui import defect_settings
+        from converter_ui import defect_settings, defects_tab
+        from test_defect_tab import FakeStore
         defect_settings.SETTINGS_FILE = os.path.join(self._tmp.name, "defect_settings.json")
+        real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
+        self.addCleanup(setattr, defects_tab, "STORE", real_store)
         self.app = App()
         self.addCleanup(self.app.destroy)
         self.app.withdraw()
@@ -103,8 +106,11 @@ class HiddenWindow(unittest.TestCase):
                 os.makedirs(folder)
             fixtures.simple_document(os.path.join(source, "Login tests.xlsx"), fixtures.case(1, exp=None))
             settings_store.SETTINGS_FILE = os.path.join(tmp, "gui_settings.json")      # do not touch the real settings
-            from converter_ui import defect_settings
+            from converter_ui import defect_settings, defects_tab
+            from test_defect_tab import FakeStore
             defect_settings.SETTINGS_FILE = os.path.join(tmp, "defect_settings.json")
+            real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
+            self.addCleanup(setattr, defects_tab, "STORE", real_store)
             app = App()
             self.addCleanup(app.destroy)
             app.withdraw()

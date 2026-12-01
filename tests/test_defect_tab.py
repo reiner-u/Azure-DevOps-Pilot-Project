@@ -6,15 +6,17 @@ is made, an expired cookie is explained -- are proved even on a machine without 
 """
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import _paths  # noqa: F401
 from converter import area
 from converter_ui import defect_settings
 from converter_ui.defect_runner import DefectRunner, defect_details, run_summary
-from defects import ado, alm
+from defects import ado, alm, credential_store
 from test_ado import AdoFakeOpener
 from test_alm import entity, session_with
 
@@ -24,6 +26,34 @@ try:
     HAVE_TK = True
 except Exception:
     HAVE_TK = False
+
+
+class FakeStore:
+    """Stands in for Windows Credential Manager, so no test ever reads or writes the real one."""
+
+    def __init__(self, token=None, available=True):
+        self.token, self._available, self.saves = token, available, 0
+
+    def available(self):
+        return self._available
+
+    def load(self):
+        return self.token
+
+    def save(self, token):
+        self.token, self.saves = token.strip(), self.saves + 1
+
+    def forget(self):
+        had, self.token = self.token is not None, None
+        return had
+
+
+def without_ado_pat(test):
+    """Run with ADO_PAT unset, whatever the machine running the tests has set."""
+    patcher = mock.patch.dict(os.environ)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    os.environ.pop("ADO_PAT", None)
 
 
 def settings(**changes):
@@ -211,6 +241,49 @@ class ThePathCheck(unittest.TestCase):
             session.path_exists("Areas", "Demo\\Locked")
 
 
+class FindingTheToken(unittest.TestCase):
+    def setUp(self):
+        without_ado_pat(self)
+
+    def test_ado_pat_wins_because_setting_it_is_a_choice_for_this_session(self):
+        os.environ["ADO_PAT"] = "from-env"
+        self.assertEqual(ado.find_token(FakeStore("kept")), ("from-env", "ADO_PAT"))
+
+    def test_otherwise_the_kept_token(self):
+        self.assertEqual(ado.find_token(FakeStore("kept")), ("kept", "Windows Credential Manager"))
+
+    def test_nothing_anywhere(self):
+        self.assertEqual(ado.find_token(FakeStore()), (None, None))
+
+    def test_a_store_that_breaks_is_the_same_as_an_empty_one(self):
+        class Broken(FakeStore):
+            def load(self):
+                raise OSError("no")
+        self.assertEqual(ado.find_token(Broken()), (None, None))
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows Credential Manager only exists on Windows")
+class TheRealCredentialManager(unittest.TestCase):
+    """The one test that touches the real store, under its own name, and removes what it wrote."""
+    TARGET = "ADO Test Converter/unit test entry (safe to delete)"
+
+    def setUp(self):
+        self.addCleanup(credential_store.forget, self.TARGET)
+
+    def test_kept_read_back_and_removed(self):
+        credential_store.save("  not-a-real-token-123  ", self.TARGET)
+        self.assertEqual(credential_store.load(self.TARGET), "not-a-real-token-123")
+        credential_store.save("replaced-456", self.TARGET)
+        self.assertEqual(credential_store.load(self.TARGET), "replaced-456")
+        self.assertTrue(credential_store.forget(self.TARGET))
+        self.assertIsNone(credential_store.load(self.TARGET))
+        self.assertFalse(credential_store.forget(self.TARGET))
+
+    def test_an_empty_token_is_refused(self):
+        with self.assertRaises(credential_store.CredentialStoreError):
+            credential_store.save("   ", self.TARGET)
+
+
 # ----- the tab itself ------------------------------------------------------------------------------------------------
 @unittest.skipUnless(HAVE_TK, "needs tkinter and a screen")
 class TheTab(unittest.TestCase):
@@ -221,10 +294,76 @@ class TheTab(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         settings_store.SETTINGS_FILE = os.path.join(self.tmp.name, "gui_settings.json")
         defect_settings.SETTINGS_FILE = os.path.join(self.tmp.name, "defect_settings.json")
+        without_ado_pat(self)
+        self.store = self.use_store(FakeStore())
         self.app = App()
         self.addCleanup(self.app.destroy)
         self.app.withdraw()
         self.tab = self.app.defects
+
+    def use_store(self, store):
+        from converter_ui import defects_tab
+        real = defects_tab.STORE
+        defects_tab.STORE = store
+        self.addCleanup(setattr, defects_tab, "STORE", real)
+        return store
+
+    def reopen(self, store):
+        """A fresh window over the given store, as if the tool had been closed and opened again."""
+        from converter_ui.app import App
+        self.use_store(store)
+        app = App()
+        self.addCleanup(app.destroy)
+        app.withdraw()
+        return app.defects
+
+    def test_a_kept_token_is_filled_in_and_the_box_is_ticked(self):
+        tab = self.reopen(FakeStore("kept-token"))
+        self.assertEqual(tab.token.get(), "kept-token")
+        self.assertTrue(tab.vars["remember_sign_in"].get())
+        self.assertIn("Windows Credential Manager", tab.token_note.get())
+
+    def test_ticking_keeps_the_token_and_unticking_removes_it(self):
+        self.tab.token.set("pasted-once")
+        self.tab.vars["remember_sign_in"].set(True)
+        self.tab._remember_changed()
+        self.assertEqual(self.store.token, "pasted-once")
+        self.assertIn("Windows Credential Manager", self.tab.token_note.get())
+        self.tab.vars["remember_sign_in"].set(False)
+        self.tab._remember_changed()
+        self.assertIsNone(self.store.token)
+        self.assertIn("not kept anywhere", self.tab.token_note.get())
+
+    def test_a_token_changed_after_ticking_is_kept_on_the_next_save(self):
+        self.tab.token.set("first")
+        self.tab.vars["remember_sign_in"].set(True)
+        self.tab._remember_changed()
+        self.tab.token.set("regenerated")
+        self.tab.save()
+        self.assertEqual(self.store.token, "regenerated")
+
+    def test_ticking_with_an_empty_box_keeps_nothing(self):
+        from converter_ui import defects_tab
+        with mock.patch.object(defects_tab, "messagebox") as box:
+            self.tab.vars["remember_sign_in"].set(True)
+            self.tab._remember_changed()
+        self.assertFalse(self.tab.vars["remember_sign_in"].get())
+        self.assertIsNone(self.store.token)
+        box.showinfo.assert_called_once()
+
+    def test_the_token_never_reaches_the_settings_file_even_when_remembered(self):
+        self.tab.token.set("secret-value-789")
+        self.tab.vars["remember_sign_in"].set(True)
+        self.tab._remember_changed()
+        self.tab.save()
+        with open(defect_settings.SETTINGS_FILE, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertNotIn("secret-value-789", text)
+        self.assertTrue(json.loads(text)["remember_sign_in"])
+
+    def test_without_a_credential_manager_the_box_cannot_be_ticked(self):
+        tab = self.reopen(FakeStore(available=False))
+        self.assertIn("disabled", tab.remember.state())
 
     def test_the_two_buttons(self):
         self.assertEqual([b.cget("text") for b in self.tab.buttons],

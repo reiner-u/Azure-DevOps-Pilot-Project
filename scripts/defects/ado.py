@@ -64,6 +64,27 @@ def token_from_environment():
     return os.environ.get("ADO_PAT") or None
 
 
+TOKEN_FROM_ENVIRONMENT = "ADO_PAT"
+TOKEN_FROM_STORE = "Windows Credential Manager"
+
+
+def find_token(store=None):
+    """-> (token, where it came from), or (None, None).
+
+    ADO_PAT first, because setting it is an explicit choice for this session; then a token kept in Windows Credential
+    Manager (see credential_store). Never a file in this folder."""
+    token = token_from_environment()
+    if token:
+        return token, TOKEN_FROM_ENVIRONMENT
+    if store is None:
+        from . import credential_store as store
+    try:
+        token = store.load()
+    except Exception:                 # an unreadable store is the same as an empty one
+        token = None
+    return (token, TOKEN_FROM_STORE) if token else (None, None)
+
+
 # Characters that break an attachment name on the way to Azure DevOps. A "#" is the one that bites: the name travels
 # as a query parameter, and ALM defect 18623's "RE OSAP# 18623.msg" arrived as "RE OSAP" -- losing the extension, so
 # Windows no longer knew it was an Outlook message. Spaces are fine and are left alone.
@@ -258,7 +279,8 @@ class AdoSession:
 
 def connect(config=None, token=None, dry_run=True, trace=False):
     config = config or load_config()
-    token = token or token_from_environment()
+    token = token or find_token()[0]
     if not dry_run and not token:
-        raise AdoError("no token: set ADO_PAT in the environment (a personal access token with Work Items: read & write)")
+        raise AdoError("no token: save one with  python scripts\\migrate_defects.py --save-token  (or set ADO_PAT); "
+                       "it needs Work Items: read & write")
     return AdoSession(config, token=token, dry_run=dry_run, trace=trace)
