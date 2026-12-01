@@ -101,12 +101,7 @@ def main(argv=None):
     print(f"Ledger:    {args.ledger} ({len(ledger):,} already migrated)\n")
 
     try:
-        try:
-        source_session = alm_session(args, alm.load_config())
-    except alm.CookieFileError as e:
-        print(e)
-        return 1
-    with source_session as source:
+        with alm_session(args, alm.load_config()) as source:
             target = ado.connect(ado_config, dry_run=not args.create, trace=args.debug)
             defects = list(source.defects(query=query, limit=args.limit))
             already = migration.already_in_ado(target, defects)
@@ -130,6 +125,9 @@ def main(argv=None):
 
             results = migration.migrate(defects, source, target, area, ledger, progress,
                                         with_attachments=not args.no_attachments, already=already)
+    except alm.CookieFileError as e:
+        print(e)
+        return 1
     except (alm.AlmError, ado.AdoError) as e:
         print("\nStopped:", e)
         return 1
