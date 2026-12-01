@@ -58,8 +58,7 @@ def build_parser():
 
 def alm_session(args, config):
     if args.cookie_file:
-        with open(args.cookie_file, encoding="utf-8") as fh:
-            return alm.AlmSession(config, trace=args.debug).use_cookie_header(fh.read().strip())
+        return alm.AlmSession(config, trace=args.debug).use_cookie_header(alm.read_cookie_file(args.cookie_file))
     return alm.connect(config, trace=args.debug)
 
 
@@ -102,7 +101,12 @@ def main(argv=None):
     print(f"Ledger:    {args.ledger} ({len(ledger):,} already migrated)\n")
 
     try:
-        with alm_session(args, alm.load_config()) as source:
+        try:
+        source_session = alm_session(args, alm.load_config())
+    except alm.CookieFileError as e:
+        print(e)
+        return 1
+    with source_session as source:
             target = ado.connect(ado_config, dry_run=not args.create, trace=args.debug)
             defects = list(source.defects(query=query, limit=args.limit))
             already = migration.already_in_ado(target, defects)

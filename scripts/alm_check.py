@@ -213,8 +213,11 @@ def main(argv=None):
 
     cookie = args.cookie
     if args.cookie_file:
-        with open(args.cookie_file, encoding="utf-8") as fh:
-            cookie = fh.read().strip()
+        try:
+            cookie = alm.read_cookie_file(args.cookie_file)
+        except alm.CookieFileError as e:
+            print(e)
+            return 1
 
     try:
         if cookie:

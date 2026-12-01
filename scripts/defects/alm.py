@@ -174,6 +174,30 @@ def fields_of(entity):
     return out
 
 
+class CookieFileError(Exception):
+    """The --cookie-file could not be used; the message says what to do."""
+
+
+def read_cookie_file(path):
+    """The Cookie header saved in `path`, for --cookie-file.
+
+    Read as utf-8-sig because Windows PowerShell's Set-Content -Encoding utf8 writes a byte-order mark, which would
+    otherwise end up glued to the first cookie's name and make ALM ignore it without saying why."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            header = fh.read().strip()
+    except FileNotFoundError:
+        raise CookieFileError(
+            f"No cookie file at {path}.\n"
+            "Sign in to ALM in the browser, open .../qcbin/rest/is-authenticated?login-form-required=y once, copy the "
+            "Cookie request header from the browser's developer tools (F12, Network), and save it to that file.")
+    if header.lower().startswith("cookie:"):
+        header = header[len("cookie:"):].strip()      # pasted with the header name: fine, drop it
+    if "=" not in header:
+        raise CookieFileError(f"{path} does not look like a Cookie header (expected name=value; name=value ...).")
+    return header
+
+
 class AlmSession:
     """One logged-in ALM session. Use it as a context manager so it always logs out again."""
 
