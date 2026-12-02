@@ -35,12 +35,12 @@ class ConvertCase(unittest.TestCase):
 
     @staticmethod
     def raw_title_rows(ws):
-        """Title rows exactly as written (Description and Pre Condition as HTML)."""
+        """Title rows exactly as written (Description and Pre Requisite as HTML)."""
         return [row for row in ws.iter_rows(min_row=2, values_only=True) if row[1] == "Test Case"]
 
     @classmethod
     def title_rows(cls, ws):
-        """Title rows with Description and Pre Condition read back as plain text; HtmlFields checks the HTML itself."""
+        """Title rows with Description and Pre Requisite read back as plain text; HtmlFields checks the HTML itself."""
         html_columns = (COL_DESCRIPTION, COL_PRECONDITION) if settings.PRECONDITIONS_IN_FIELD else (COL_DESCRIPTION,)
         return [tuple(plain_lines(value) if index in html_columns and isinstance(value, str) else value
                       for index, value in enumerate(row)) for row in cls.raw_title_rows(ws)]
@@ -63,7 +63,7 @@ class Layout(ConvertCase):
     def test_header_row(self):
         headers = [c.value for c in self.ws[1]]
         self.assertEqual(headers, ["ID", "Work Item Type", "Title", "Test Step", "Step Action", "Step Expected", "Area Path",
-                                   "Assigned To", "State", "Description", "Pre Condition", "Automated",
+                                   "Assigned To", "State", "Description", "Pre Requisite", "Automated",
                                    "Automation Comment"])
 
     def test_title_row_carries_area_path_and_state(self):
@@ -545,7 +545,7 @@ class TheNewAutomationFields(ConvertCase):
 
 
 class HtmlFields(ConvertCase):
-    """Description and Pre Condition are HTML fields in ADO: the Dec 2 import probe showed plain line breaks collapse there."""
+    """Description and Pre Requisite are HTML fields in ADO: the Dec 2 import probe showed plain line breaks collapse there."""
 
     def first_title_row(self, *cases):
         _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), *cases))
@@ -598,7 +598,7 @@ class HtmlFields(ConvertCase):
 
 
 class TheOldLayoutStillWorks(ConvertCase):
-    """settings.PRECONDITIONS_IN_FIELD = False brings back the layout used before the Pre Condition field existed."""
+    """settings.PRECONDITIONS_IN_FIELD = False brings back the layout used before the Pre Requisite field existed."""
 
     def setUp(self):
         super().setUp()

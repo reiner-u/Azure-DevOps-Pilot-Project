@@ -2,13 +2,13 @@
 
 Layout of an import sheet: two kinds of rows per test case.
   * a title row: Work Item Type = Test Case, Title, Area Path, State, Description, and the project's own fields:
-    Pre Condition, Automated, Automation Comment (names in settings.py)
+    Pre Requisite, Automated, Automation Comment (names in settings.py)
   * one row per step beneath it: Test Step (number), Step Action, Step Expected
 The expected result sits on the last step only. ID and Assigned To stay blank (ADO creates new test cases). ADO's built-in
 Automation status is not written: it starts at Not Automated, and only ADO can set it to Automated, when a test case is
 linked to an automated test.
 
-Description and Pre Condition are HTML fields in ADO: a plain line break there is lost on import (the lines run together), so
+Description and Pre Requisite are HTML fields in ADO: a plain line break there is lost on import (the lines run together), so
 those two cells are written as HTML, with <br/> between lines and &, < and > escaped (see html_lines).
 """
 import html
@@ -24,7 +24,7 @@ BASE_HEADERS = ["ID", "Work Item Type", "Title", "Test Step", "Step Action", "St
 BASE_WIDTHS = [12, 18, 42, 12, 85, 75, 48, 28, 14, 55]
 FIELD_HEADERS = [settings.PRECONDITION_FIELD, settings.AUTOMATED_FIELD, settings.AUTOMATION_COMMENT_FIELD]
 FIELD_WIDTHS = [60, 12, 40]
-# Column widths (Title, Description, Step Action, Step Expected, Pre Condition) used to guess how tall a row has to be
+# Column widths (Title, Description, Step Action, Step Expected, Pre Requisite) used to guess how tall a row has to be
 TITLE_WIDTH, DESCRIPTION_WIDTH, ACTION_WIDTH, EXPECTED_WIDTH, PRECONDITION_WIDTH = 42, 55, 85, 75, 60
 
 
@@ -88,7 +88,7 @@ LINE_BREAK = "<br/>\n"
 
 
 def html_lines(text):
-    """Text for an ADO HTML field (Description, Pre Condition). ADO joins plain lines into one there, so lines are separated
+    """Text for an ADO HTML field (Description, Pre Requisite). ADO joins plain lines into one there, so lines are separated
     by <br/>; the newline after each tag only keeps the cell readable in Excel. &, < and > are escaped first, or a source
     placeholder such as '< randomized question >' would be read as a tag and vanish."""
     if not text:
@@ -148,12 +148,12 @@ def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
 
 
 PRECONDITION_EXPLANATION = (
-    "The source Pre-condition goes into the Pre Condition field, in the source's own words (a clean numbered list one item "
+    "The source Pre-condition goes into the Pre Requisite field, in the source's own words (a clean numbered list one item "
     "per line). The Steps are the source Execution text: one step per number when it is a numbered list, otherwise one "
     "step per sentence. The Expected Result sits on the last step only. A case with pre-conditions but no Execution steps "
     "gets one step saying so, to carry its Expected Result; the conversion report names those cases.")
 SOURCE_MAPPING_WITH_FIELDS = (
-    "Title = the source description; Pre Condition = the source pre-condition; Automated = Yes when the source marks the case "
+    "Title = the source description; Pre Requisite = the source pre-condition; Automated = Yes when the source marks the case "
     "automated in an Automated column, otherwise No (ADO's default); Automation Comment = the source's Automation Notes; "
     "Description = scenario ID, business requirement ID, scenario type and author where the source has them, the source's "
     "automated wording when it says more than yes or no, the section heading and any other source columns; Step Expected = "
@@ -196,7 +196,7 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
                    + (f", {', '.join(FIELD_HEADERS)}" if settings.PRECONDITIONS_IN_FIELD else "")
                    + ". Step rows beneath it: Test Step, Step Action, Step Expected only. Test Step, Step Action and Step "
                      "Expected must be on the same row."),
-        ("Line breaks", "Description" + (" and Pre Condition are HTML fields" if settings.PRECONDITIONS_IN_FIELD else
+        ("Line breaks", "Description" + (" and Pre Requisite are HTML fields" if settings.PRECONDITIONS_IN_FIELD else
                         " is an HTML field") + " in ADO, so their lines are separated by <br/> and &, < and > are written "
                         "as &amp;, &lt; and &gt;. ADO shows the original text on separate lines; leave the tags in place "
                         "if you edit this sheet."),
