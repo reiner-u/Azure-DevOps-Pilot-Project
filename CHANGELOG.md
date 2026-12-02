@@ -3,6 +3,10 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.02.2
+- The column is headed "Pre Condition" again. Vandhana's change to "Pre Requisite" turned out to be the label on the Test Case form only: ADO cannot rename a field, and the import matches field names, so 2026.12.02.1's "Pre Requisite" column had nothing to map to and was auto-mapped to Revised Date (Pre Requisite stayed empty). The form still shows the field as Pre Requisite, and the Read Me now says to map the column to Pre Condition. 2026.12.02.1 was not handed out.
+- Numbered expected results that answer numbered steps one for one go on their own steps. When the Execution text is a clean 1, 2, 3... list and the Expected Result is a clean list of exactly as many items, result 1 goes on step 1, result 2 on step 2 and so on; anything else stays whole on the last step as before. In the documents in use this changes 34 test cases (23 of them in the AIV State and Action document) and nothing else: every one holds exactly the old text, split by its own numbers. Four of the 34 are wrong: on the WithNOA Manual sheet of "LTC E2E Scenarios _ Application" the seven numbered results are outcomes of the whole scenario that happen to match seven steps. The review notes name every paired case for that reason; move such results back to the last step before importing, or convert that document from the command line with --results-on-last-step.
+
 ## 2026.12.02.1
 - The Pre Condition field is now called Pre Requisite in ADO (renamed by Vandhana on Dec 2), and the import matches columns to fields by name, so the column is now headed "Pre Requisite". A workbook made by 2026.12.02 or earlier still has a "Pre Condition" column: either convert it again, or pick Pre Requisite for that column in the import's mapping screen. Same field, same content, nothing else changed.
 
