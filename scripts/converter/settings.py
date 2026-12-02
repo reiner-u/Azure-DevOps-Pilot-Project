@@ -44,3 +44,14 @@ def load_local_config():
 
 LOCAL_CONFIG = load_local_config()
 STATE = LOCAL_CONFIG.get("state") or "Design"        # the work item State written on every test case
+
+# Where a test case's pre-conditions go. The ADO Test Case form gained a Pre Condition field in Dec 2026 (the licensing
+# team asked for it), so pre-conditions go there and the Steps hold only the Execution steps. False restores the earlier
+# layout, in which the pre-condition items were the first steps.
+PRECONDITIONS_IN_FIELD = True
+
+# The display names of the Test Case fields added for this project in Dec 2026. The import matches columns to fields by
+# these names, so they must be spelled exactly as the Test Case form shows them.
+PRECONDITION_FIELD = "Pre Condition"
+AUTOMATED_FIELD = "Automated"                       # Yes / No, defaults to No in ADO
+AUTOMATION_COMMENT_FIELD = "Automation Comment"     # free text

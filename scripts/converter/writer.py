@@ -1,18 +1,38 @@
 """Building the import workbook: a Read Me sheet plus one sheet per Variant, in the layout ADO Test Plans import expects.
 
 Layout of an import sheet: two kinds of rows per test case.
-  * a title row: Work Item Type = Test Case, Title, Area Path, State, Description
+  * a title row: Work Item Type = Test Case, Title, Area Path, State, Description, and the project's own fields:
+    Pre Condition, Automated, Automation Comment (names in settings.py)
   * one row per step beneath it: Test Step (number), Step Action, Step Expected
-The expected result sits on the last step only. ID and Assigned To stay blank (ADO creates new test cases).
+The expected result sits on the last step only. ID and Assigned To stay blank (ADO creates new test cases). ADO's built-in
+Automation status is not written: it starts at Not Automated, and only ADO can set it to Automated, when a test case is
+linked to an automated test.
 """
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-HEADERS = ["ID", "Work Item Type", "Title", "Test Step", "Step Action", "Step Expected", "Area Path", "Assigned To", "State",
-           "Description"]
-WIDTHS = [12, 18, 42, 12, 85, 75, 48, 28, 14, 55]
-# Column widths (Title, Description, Step Action, Step Expected) used to guess how tall a row has to be
-TITLE_WIDTH, DESCRIPTION_WIDTH, ACTION_WIDTH, EXPECTED_WIDTH = 42, 55, 85, 75
+from . import settings
+from .automation import ado_automated, says_more_than_the_field
+
+BASE_HEADERS = ["ID", "Work Item Type", "Title", "Test Step", "Step Action", "Step Expected", "Area Path", "Assigned To",
+                "State", "Description"]
+BASE_WIDTHS = [12, 18, 42, 12, 85, 75, 48, 28, 14, 55]
+FIELD_HEADERS = [settings.PRECONDITION_FIELD, settings.AUTOMATED_FIELD, settings.AUTOMATION_COMMENT_FIELD]
+FIELD_WIDTHS = [60, 12, 40]
+# Column widths (Title, Description, Step Action, Step Expected, Pre Condition) used to guess how tall a row has to be
+TITLE_WIDTH, DESCRIPTION_WIDTH, ACTION_WIDTH, EXPECTED_WIDTH, PRECONDITION_WIDTH = 42, 55, 85, 75, 60
+
+
+def headers():
+    """The import sheet's header row. The project's own fields only when pre-conditions go to their field."""
+    return BASE_HEADERS + (FIELD_HEADERS if settings.PRECONDITIONS_IN_FIELD else [])
+
+
+def widths():
+    return BASE_WIDTHS + (FIELD_WIDTHS if settings.PRECONDITIONS_IN_FIELD else [])
+
+
+HEADERS = headers()          # kept for anything that reads the module's header list directly
 
 
 def description(case):
@@ -30,9 +50,13 @@ def description(case):
     if "author" in present:
         lines.append(f"Original author: {case.author or '(blank in source)'}")
     if "auto" in present:
-        lines.append(f"{case.automated_label}: {case.automated or '(blank in source)'}")
-    if case.automation_notes:
-        lines.append(f"Automation notes: {case.automation_notes}")
+        if not settings.PRECONDITIONS_IN_FIELD:
+            lines.append(f"{case.automated_label}: {case.automated or '(blank in source)'}")
+        elif says_more_than_the_field(case):
+            # the Automated field holds only Yes or No: keep the source's words when they say more than that
+            lines.append(f"{case.automated_label} in the source: {case.automated or '(blank)'}")
+    if case.automation_notes and not settings.PRECONDITIONS_IN_FIELD:
+        lines.append(f"Automation notes: {case.automation_notes}")       # otherwise in the Automation Comment field
     if case.section:
         lines.append(f"Section: {case.section}")
     for label, text in case.extras:
@@ -63,27 +87,45 @@ def estimate_row_height(texts_and_widths):
 def write_sheet(workbook, name, cases, area_path, state):
     """Add one import sheet with all the cases (title row, then step rows)."""
     ws = workbook.create_sheet(name)
-    ws.append(HEADERS)
-    for index, width in enumerate(WIDTHS, 1):
+    ws.append(headers())
+    for index, width in enumerate(widths(), 1):
         ws.column_dimensions[get_column_letter(index)].width = width
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F3864")
         cell.alignment = Alignment(vertical="center", wrap_text=True)
+    blank_fields = [None] * (len(FIELD_HEADERS) if settings.PRECONDITIONS_IN_FIELD else 0)
     for case in cases:
         text = description(case)
-        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, text])
-        ws.row_dimensions[ws.max_row].height = estimate_row_height([(case.title, TITLE_WIDTH), (text, DESCRIPTION_WIDTH)])
+        fields = ([case.precondition, ado_automated(case), case.automation_notes]
+                  if settings.PRECONDITIONS_IN_FIELD else [])
+        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, text] + fields)
+        ws.row_dimensions[ws.max_row].height = estimate_row_height(
+            [(case.title, TITLE_WIDTH), (text, DESCRIPTION_WIDTH), (case.precondition, PRECONDITION_WIDTH)])
         last_step = len(case.steps)
         for number, action in enumerate(case.steps, 1):
             expected = case.expected if number == last_step else None
-            ws.append([None, None, None, number, action, expected, None, None, None, None])
+            ws.append([None, None, None, number, action, expected, None, None, None, None] + blank_fields)
             ws.row_dimensions[ws.max_row].height = estimate_row_height([(action, ACTION_WIDTH), (expected, EXPECTED_WIDTH)])
     wrap_top = Alignment(wrap_text=True, vertical="top")
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = wrap_top
     ws.freeze_panes = "A2"
+
+
+PRECONDITION_EXPLANATION = (
+    "The source Pre-condition goes into the Pre Condition field, in the source's own words (a clean numbered list one item "
+    "per line). The Steps are the source Execution text: one step per number when it is a numbered list, otherwise one "
+    "step per sentence. The Expected Result sits on the last step only. A case with pre-conditions but no Execution steps "
+    "gets one step saying so, to carry its Expected Result; the conversion report names those cases.")
+SOURCE_MAPPING_WITH_FIELDS = (
+    "Title = the source description; Pre Condition = the source pre-condition; Automated = Yes when the source marks the case "
+    "automated in an Automated column, otherwise No (ADO's default); Automation Comment = the source's Automation Notes; "
+    "Description = scenario ID, business requirement ID, scenario type and author where the source has them, the source's "
+    "automated wording when it says more than yes or no, the section heading and any other source columns; Step Expected = "
+    "source Expected Result. ADO's built-in Automation status is left at Not Automated: only ADO sets it, when a test case "
+    "is linked to an automated test.")
 
 
 def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, has_images, area_path, state,
@@ -111,20 +153,25 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
         ("Purpose", purpose),
         ("Import sheets", import_text),
         ("Required headers", "ID, Work Item Type, Title, Test Step, Step Action, Step Expected, Area Path, Assigned To, State "
-                             "(Description is an extra column; untick it in the mapping screen if ADO rejects it)."),
+                             "(Description is an extra column; untick it in the mapping screen if ADO rejects it)."
+                             + (f" {', '.join(FIELD_HEADERS)} are this project's own Test Case fields; they map by name."
+                                if settings.PRECONDITIONS_IN_FIELD else "")),
         ("New test cases", "ID is blank so ADO creates new test cases. Do not enter existing IDs unless you intend to update "
                            "those cases."),
         ("Assigned To", "Blank. Enter a valid ADO identity if your organization requires an assignee."),
-        ("Layout", "Two kinds of rows per test case. Title row: Work Item Type, Title, Area Path, State, Description. Step rows "
-                   "beneath it: Test Step, Step Action, Step Expected only. Test Step, Step Action and Step Expected must be "
-                   "on the same row."),
-        ("Test steps", "Source pre-condition items are steps 1..n (one per step). The source Execution text follows: one step "
+        ("Layout", "Two kinds of rows per test case. Title row: Work Item Type, Title, Area Path, State, Description"
+                   + (f", {', '.join(FIELD_HEADERS)}" if settings.PRECONDITIONS_IN_FIELD else "")
+                   + ". Step rows beneath it: Test Step, Step Action, Step Expected only. Test Step, Step Action and Step "
+                     "Expected must be on the same row."),
+        ("Test steps", PRECONDITION_EXPLANATION if settings.PRECONDITIONS_IN_FIELD else
+                       "Source pre-condition items are steps 1..n (one per step). The source Execution text follows: one step "
                        "per number when it is a numbered list, otherwise one step per sentence. The Expected Result sits on "
                        "the last step only. Source wording is unchanged."),
         ("Area Path", area_path),
         ("State", state),
         ("Important", important),
-        ("Source mapping", "Title = the source description; Description = scenario ID, business requirement ID, scenario type, "
+        ("Source mapping", SOURCE_MAPPING_WITH_FIELDS if settings.PRECONDITIONS_IN_FIELD else
+                           "Title = the source description; Description = scenario ID, business requirement ID, scenario type, "
                            "author, automated flag and automation notes where the source has them, plus the section heading "
                            "and any other source columns (notes, comments...); Step Expected = source Expected Result."),
     ]

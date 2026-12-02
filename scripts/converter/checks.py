@@ -12,6 +12,7 @@ from collections import namedtuple
 
 import openpyxl
 
+from . import settings
 from .steps import NOT_NUMBERED, RENUMBERED
 from .text import MAX_TITLE_LENGTH, list_for_note, short_id
 
@@ -113,10 +114,33 @@ def _joined_titles(v, ctx):
 def _no_steps(v, ctx):
     names = _labels(v.cases, lambda c: not c.steps)
     if names:
-        return f"{v.tag}: no steps (empty pre-condition and execution) {list_for_note(names)}"
+        why = "empty execution" if settings.PRECONDITIONS_IN_FIELD else "empty pre-condition and execution"
+        return f"{v.tag}: no steps ({why}) {list_for_note(names)}"
+
+
+def _no_execution_steps(v, ctx):
+    names = _labels(v.cases, lambda c: c.steps_placeholder)
+    if names:
+        return (f"{v.tag}: no execution steps in the source for {list_for_note(names)}; the pre-condition is in the Pre "
+                f"Condition field and the expected result sits on a placeholder step that says so (write the real step "
+                f"in ADO, or fix the source)")
+
+
+def _automatable_is_not_automated(v, ctx):
+    if not settings.PRECONDITIONS_IN_FIELD or not v.cases:
+        return None
+    if not v.cases[0].automated_label.lower().startswith("automatable"):
+        return None
+    marked = _labels(v.cases, lambda c: (c.automated or "").strip())
+    if marked:
+        return (f"{v.tag}: the source column is 'Automatable', which says a case could be automated, not that it is, so "
+                f"the Automated field is No for every case and the source's answer is kept in the Description; set "
+                f"Automated in ADO for the ones that really are automated")
 
 
 def _precondition_split_by_line(v, ctx):
+    if settings.PRECONDITIONS_IN_FIELD:
+        return None                     # the pre-condition goes into its field whole, so nothing was split
     names = _labels(v.cases, lambda c: c.precondition_fell_back)
     if names:
         return (f"{v.tag}: pre-condition is not a clean 1..n numbered list; split by line instead "
@@ -166,7 +190,8 @@ def _looks_like_credentials(v, ctx):
 
 
 def _refers_to_another_case(v, ctx):
-    names = _labels(v.cases, lambda c: CROSS_REFERENCE.search(" ".join(c.steps)))
+    # pre-conditions are where "refer to the pre-conditions in 001" usually sits, wherever they end up in ADO
+    names = _labels(v.cases, lambda c: CROSS_REFERENCE.search(" ".join(c.precondition_steps + c.steps)))
     if names:
         return (f"{v.tag}: pre-condition/execution refers to another case {list_for_note(names)}; each ADO case stands alone, "
                 f"so copy the detail in or link the cases")
@@ -187,6 +212,8 @@ CHECKS = (
     (_missing_titles, True),
     (_joined_titles, True),
     (_no_steps, True),
+    (_no_execution_steps, True),
+    (_automatable_is_not_automated, True),
     (_precondition_split_by_line, True),
     (_execution_renumbered, True),
     (_execution_lines_without_numbers, True),

@@ -69,6 +69,18 @@ def split_precondition(text):
     return PreconditionSplit(lines, len(lines) > 1)
 
 
+def precondition_text(text, split):
+    """The pre-condition as it goes into ADO's Pre Condition field, which takes free text rather than one item per row.
+
+    A clean 1..n list is written one numbered item per line, so a list typed on a single line ("1. Open 2. Sign in")
+    reads as a list; its numbers are the source's own. Anything else is the source's own lines, blank lines dropped."""
+    if not text or not str(text).strip():
+        return None
+    if not split.fell_back and len(split.steps) > 1:
+        return "\n".join(f"{number}. {item}" for number, item in enumerate(split.steps, 1))
+    return "\n".join(norm(line) for line in str(text).splitlines() if line.strip())
+
+
 def split_execution(text):
     """A numbered list gives one step per number; otherwise one step per sentence."""
     if not text or not str(text).strip():

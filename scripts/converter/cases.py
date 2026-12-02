@@ -9,8 +9,15 @@ from typing import Optional
 from openpyxl.utils import get_column_letter
 
 from .headers import IGNORED_COLUMN
-from .steps import NOT_NUMBERED, split_execution, split_precondition
+from . import settings
+from .steps import NOT_NUMBERED, precondition_text, split_execution, split_precondition
 from .text import (MAX_TITLE_LENGTH, clean, list_for_note, norm, short_id, shorten_title, tidy_lines)
+
+
+# The step written when a source case has pre-conditions and an expected result but no Execution steps. Before the Pre
+# Condition field existed the pre-condition items were the steps and the expected result sat on the last of them; now
+# they are in the field, so the expected result needs a step of its own. It says plainly that the tool wrote it.
+NO_EXECUTION_STEP = "(No execution steps in the source document: see Pre Condition)"
 
 
 @dataclass
@@ -32,7 +39,10 @@ class Case:
     expected: Optional[str] = None                    # expected result text
     fields_present: set = field(default_factory=set)  # which optional columns the source sheet has ("br", "type", ...)
     extras: list = field(default_factory=list)        # [(header, text)] of columns the converter does not know
-    steps: list = field(default_factory=list)         # step actions: pre-condition steps, then execution steps
+    steps: list = field(default_factory=list)         # the step actions written to ADO (see Case.read in CaseReader)
+    precondition: Optional[str] = None                # the pre-condition text for ADO's Pre Condition field
+    precondition_steps: list = field(default_factory=list)    # the pre-condition split into items (for the checks)
+    steps_placeholder: bool = False                   # no execution steps: one placeholder step carries the expected result
     n_execution_steps: int = 0
     precondition_fell_back: bool = False              # pre-condition was not a clean numbered list
     execution_numbering: str = NOT_NUMBERED           # NUMBERED, RENUMBERED or NOT_NUMBERED (see steps.py)
@@ -121,12 +131,21 @@ class CaseReader:
         self._read_expected_result(case, row)
         self._read_pictures(case, row_number)
         self._read_extra_columns(case, row)
-        pre = split_precondition(self._cell(row, "pre"))
+        raw_pre = self._cell(row, "pre")
+        pre = split_precondition(raw_pre)
         execution = split_execution(self._cell(row, "exe"))
         case.precondition_fell_back = pre.fell_back
         case.execution_numbering, case.execution_multiline = execution.numbering, execution.multiline
-        case.steps = pre.steps + execution.steps
+        case.precondition_steps = pre.steps
         case.n_execution_steps = len(execution.steps)
+        if settings.PRECONDITIONS_IN_FIELD:
+            case.precondition = precondition_text(raw_pre, pre)
+            case.steps = execution.steps
+            if not case.steps and case.precondition and (case.expected or case.images):
+                # the pre-condition used to be the steps; without them the expected result would have nowhere to sit
+                case.steps, case.steps_placeholder = [NO_EXECUTION_STEP], True
+        else:
+            case.steps = pre.steps + execution.steps
         case.variant_note = self.variant.variant_note
         return case
 

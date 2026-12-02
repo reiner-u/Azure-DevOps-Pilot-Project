@@ -14,6 +14,7 @@ from converter.automation import AUTOMATED, MANUAL, UNMARKED, group_of
 from converter.planning import NotATestDocument
 
 AREA = "Demo Project\\Demo Area"
+COL_DESCRIPTION, COL_PRECONDITION, COL_AUTOMATED, COL_COMMENT = 9, 10, 11, 12      # columns of a title row
 
 
 class ConvertCase(unittest.TestCase):
@@ -53,7 +54,8 @@ class Layout(ConvertCase):
     def test_header_row(self):
         headers = [c.value for c in self.ws[1]]
         self.assertEqual(headers, ["ID", "Work Item Type", "Title", "Test Step", "Step Action", "Step Expected", "Area Path",
-                                   "Assigned To", "State", "Description"])
+                                   "Assigned To", "State", "Description", "Pre Condition", "Automated",
+                                   "Automation Comment"])
 
     def test_title_row_carries_area_path_and_state(self):
         first = self.title_rows(self.ws)[0]
@@ -62,15 +64,25 @@ class Layout(ConvertCase):
         self.assertEqual(first[8], settings.STATE)
         self.assertIsNone(first[0])                     # ID stays blank so ADO creates new test cases
 
-    def test_precondition_steps_come_before_execution_steps_and_are_numbered(self):
-        rows = self.step_rows(self.ws)[:5]
-        self.assertEqual([r[3] for r in rows], [1, 2, 3, 4, 5])
-        self.assertEqual([r[4] for r in rows], ["Open the sign-in page", "Have an active account", "Enter the user name",
-                                                "Enter the password", "Click Sign in"])
+    def test_the_pre_condition_goes_into_its_own_field_one_item_per_line(self):
+        self.assertEqual(self.title_rows(self.ws)[0][COL_PRECONDITION], "1. Open the sign-in page\n2. Have an active account")
+
+    def test_the_steps_are_the_execution_steps_numbered_from_one(self):
+        rows = self.step_rows(self.ws)[:3]
+        self.assertEqual([r[3] for r in rows], [1, 2, 3])
+        self.assertEqual([r[4] for r in rows], ["Enter the user name", "Enter the password", "Click Sign in"])
 
     def test_expected_result_sits_on_the_last_step_only(self):
-        rows = self.step_rows(self.ws)[:5]
-        self.assertEqual([r[5] for r in rows], [None, None, None, None, "The home page is shown"])
+        rows = self.step_rows(self.ws)[:3]
+        self.assertEqual([r[5] for r in rows], [None, None, "The home page is shown"])
+
+    def test_automated_is_no_and_there_is_no_automation_comment(self):
+        first = self.title_rows(self.ws)[0]
+        self.assertEqual((first[COL_AUTOMATED], first[COL_COMMENT]), ("No", None))
+
+    def test_step_rows_leave_the_new_fields_empty(self):
+        for row in self.step_rows(self.ws):
+            self.assertEqual(row[COL_PRECONDITION:], (None, None, None))
 
     def test_second_case_follows_the_first(self):
         self.assertEqual(len(self.title_rows(self.ws)), 2)
@@ -81,7 +93,7 @@ class Layout(ConvertCase):
         description = self.title_rows(self.ws)[0][9]
         self.assertEqual(description.splitlines(), [
             "Source scenario ID: DEMO_Login_001", "Business requirement ID: BR_001", "Test scenario type: Manual",
-            "Original author: A. Tester", "Automated: No"])
+            "Original author: A. Tester"])          # "Automated: No" is in its own field now
 
     def test_read_me_names_the_area_path_and_counts(self):
         text = "\n".join(str(c) for row in self.wb["Read Me"].iter_rows(values_only=True) for c in row if c)
@@ -100,9 +112,32 @@ class StepSplittingInADocument(ConvertCase):
         _info, wb = self.build(source)
         return [r[4] for r in self.step_rows(wb["Import"])]
 
+    def precondition_of(self, **changes):
+        source = fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, **changes))
+        _info, wb = self.build(source)
+        return self.title_rows(wb["Import"])[0][COL_PRECONDITION]
+
     def test_glued_numbers(self):
-        self.assertEqual(self.steps_of(pre="1.Open the page 2.Log in", exe="1.Click Save"),
-                         ["Open the page", "Log in", "Click Save"])
+        self.assertEqual(self.steps_of(pre="1.Open the page 2.Log in", exe="1.Click Save"), ["Click Save"])
+        self.assertEqual(self.precondition_of(pre="1.Open the page 2.Log in"), "1. Open the page\n2. Log in")
+
+    def test_an_unnumbered_pre_condition_keeps_its_own_lines(self):
+        self.assertEqual(self.precondition_of(pre="Have an account\n\nBe signed out  "), "Have an account\nBe signed out")
+
+    def test_a_single_item_keeps_its_own_number_or_none(self):
+        self.assertEqual(self.precondition_of(pre="1. Have an account"), "1. Have an account")
+        self.assertEqual(self.precondition_of(pre="Have an account"), "Have an account")
+
+    def test_no_pre_condition_leaves_the_field_empty(self):
+        self.assertIsNone(self.precondition_of(pre=None))
+
+    def test_pre_conditions_without_execution_steps_get_a_placeholder_for_the_expected_result(self):
+        from converter.cases import NO_EXECUTION_STEP
+        source = fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, exe=None))
+        info, wb = self.build(source)
+        steps = self.step_rows(wb["Import"])
+        self.assertEqual([(r[3], r[4], r[5]) for r in steps], [(1, NO_EXECUTION_STEP, "The home page is shown")])
+        self.assertTrue(any("no execution steps in the source for ['001']" in n for n in info.notes), info.notes)
 
     def test_unnumbered_execution_is_split_by_sentence(self):
         self.assertEqual(self.steps_of(pre=None, exe="Click Save. Check the message."), ["Click Save.", "Check the message."])
@@ -148,9 +183,9 @@ class ReviewNotes(ConvertCase):
         self.assertIn("Full source description: " + long_title.strip(), row[9])
         self.assertTrue(any("description over 128 characters ['001']" in n for n in info.notes))
 
-    def test_unnumbered_precondition_is_flagged(self):
-        self.assertNote(self.notes_for(fixtures.case(1, pre="Have an account\nBe signed out")),
-                        "pre-condition is not a clean 1..n numbered list")
+    def test_an_unnumbered_precondition_is_not_flagged_because_it_goes_in_whole(self):
+        notes = self.notes_for(fixtures.case(1, pre="Have an account\nBe signed out"))
+        self.assertFalse(any("not a clean 1..n numbered list" in n for n in notes), notes)
 
     def test_cross_reference_between_cases(self):
         self.assertNote(self.notes_for(fixtures.case(2, pre="1. Refer to the pre-conditions in 001")),
@@ -170,7 +205,8 @@ class UnusualDocuments(ConvertCase):
         headers[3], headers[4] = "Pre-conditon", "Excution"
         source = fixtures.write_workbook(self.path("src.xlsx"), {"Cases": [headers, fixtures.case(1)]})
         info, wb = self.build(source)
-        self.assertEqual(len(self.step_rows(wb["Import"])), 5)
+        self.assertEqual(len(self.step_rows(wb["Import"])), 3)          # the execution steps
+        self.assertTrue(self.title_rows(wb["Import"])[0][COL_PRECONDITION])   # the misspelled column was still read
         self.assertTrue(any("'Pre-conditon' looks misspelled" in n for n in info.notes))
         self.assertTrue(any("'Excution' looks misspelled" in n for n in info.notes))
 
@@ -312,8 +348,9 @@ class ManualAndAutomated(ConvertCase):
         self.assertEqual(wb.sheetnames, ["Read Me", "Manual Import", "Automated Import"])
         self.assertEqual(len(self.title_rows(wb["Manual Import"])), 1)
         self.assertEqual(len(self.title_rows(wb["Automated Import"])), 2)
-        self.assertIn("Automated: No", self.title_rows(wb["Manual Import"])[0][9])
-        self.assertIn("Automated: Yes", self.title_rows(wb["Automated Import"])[0][9])
+        self.assertEqual(self.title_rows(wb["Manual Import"])[0][COL_AUTOMATED], "No")
+        self.assertEqual([row[COL_AUTOMATED] for row in self.title_rows(wb["Automated Import"])], ["Yes", "Yes"])
+        self.assertNotIn("Automated:", self.title_rows(wb["Automated Import"])[0][COL_DESCRIPTION])   # the field says it
         self.assertTrue(any("split by the 'Automated' column" in n for n in info.notes), info.notes)
 
     def test_cases_keep_their_source_order_within_each_sheet(self):
@@ -329,7 +366,9 @@ class ManualAndAutomated(ConvertCase):
                                           fixtures.case(2, auto="Yes, partially"))
         _info, wb = self.build(source)
         self.assertEqual([row[2] for row in self.title_rows(wb["Automated Import"])], ["Sign in, variant 2"])
-        self.assertIn("Automated: Yes, partially", self.title_rows(wb["Automated Import"])[0][9])
+        row = self.title_rows(wb["Automated Import"])[0]
+        self.assertEqual(row[COL_AUTOMATED], "Yes")
+        self.assertIn("Automated in the source: Yes, partially", row[COL_DESCRIPTION])     # what the Yes/No field cannot say
 
     def test_a_blank_or_unclear_value_goes_to_the_manual_sheet_and_is_named(self):
         source = fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, auto="Yes"),
@@ -451,3 +490,69 @@ class CredentialsInTestData(unittest.TestCase):
         info = self.convert_with("tester@yopmail.com/Demo@1234")
         descriptions = [case.extras for variant in info.variants for case in variant.cases]
         self.assertIn(("Test Data", "tester@yopmail.com/Demo@1234"), descriptions[0])
+
+
+class TheNewAutomationFields(ConvertCase):
+    """ADO's Test Case form gained Automated (Yes/No, default No) and Automation Comment (Dec 2026)."""
+
+    def build_with(self, header_changes=None, extra_column=None, *cases):
+        headers = [header_changes.get(h, h) for h in fixtures.HEADERS] if header_changes else list(fixtures.HEADERS)
+        rows = [headers + ([extra_column[0]] if extra_column else [])]
+        for index, case in enumerate(cases):
+            rows.append(case + ([extra_column[1][index]] if extra_column else []))
+        return self.build(fixtures.write_workbook(self.path("src.xlsx"), {"Test Cases": rows}))
+
+    def test_a_blank_or_unclear_value_is_no_and_its_wording_is_kept(self):
+        _info, wb = self.build_with(None, None, fixtures.case(1, auto="Yes"), fixtures.case(2, auto=None),
+                                    fixtures.case(3, auto="duplicate"))
+        manual = self.title_rows(wb["Manual Import"])
+        self.assertEqual([row[COL_AUTOMATED] for row in manual], ["No", "No"])
+        self.assertIn("Automated in the source: (blank)", manual[0][COL_DESCRIPTION])
+        self.assertIn("Automated in the source: duplicate", manual[1][COL_DESCRIPTION])
+
+    def test_without_an_automated_column_every_case_is_no(self):
+        headers = [h for h in fixtures.HEADERS if h != "Automated"]
+        rows = [headers, fixtures.case(1)[:-1]]
+        _info, wb = self.build(fixtures.write_workbook(self.path("src.xlsx"), {"Test Cases": rows}))
+        self.assertEqual(self.title_rows(wb["Import"])[0][COL_AUTOMATED], "No")
+
+    def test_an_automatable_column_is_never_read_as_automated(self):
+        """'Automatable' says a case could be automated. The manual team skips anything marked Automated, so reading
+        'Automatable: Yes' as Yes would leave tests that nobody runs."""
+        info, wb = self.build_with({"Automated": "Automatable"}, None, fixtures.case(1, auto="Yes"),
+                                   fixtures.case(2, auto="No"))
+        rows = [row for name in wb.sheetnames[1:] for row in self.title_rows(wb[name])]
+        self.assertEqual({row[COL_AUTOMATED] for row in rows}, {"No"})
+        self.assertTrue(any("Automatable: Yes" in (row[COL_DESCRIPTION] or "") or "Automatable in the source: Yes" in
+                            (row[COL_DESCRIPTION] or "") for row in rows))
+        self.assertTrue(any("could be automated, not that it is" in n for n in info.notes), info.notes)
+
+    def test_automation_notes_go_to_the_automation_comment_field(self):
+        _info, wb = self.build_with(None, ("Automation Notes", ["Runs nightly", None]), fixtures.case(1, auto="Yes"),
+                                    fixtures.case(2, auto="Yes"))
+        rows = self.title_rows(wb["Import"])
+        self.assertEqual([row[COL_COMMENT] for row in rows], ["Runs nightly", None])
+        self.assertNotIn("Automation notes", rows[0][COL_DESCRIPTION])
+
+
+class TheOldLayoutStillWorks(ConvertCase):
+    """settings.PRECONDITIONS_IN_FIELD = False brings back the layout used before the Pre Condition field existed."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, settings, "PRECONDITIONS_IN_FIELD", settings.PRECONDITIONS_IN_FIELD)
+        settings.PRECONDITIONS_IN_FIELD = False
+
+    def test_pre_conditions_are_the_first_steps_and_there_are_no_new_columns(self):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1)))
+        ws = wb["Import"]
+        self.assertEqual([c.value for c in ws[1]][-1], "Description")
+        self.assertEqual([r[4] for r in self.step_rows(ws)],
+                         ["Open the sign-in page", "Have an active account", "Enter the user name", "Enter the password",
+                          "Click Sign in"])
+        self.assertIn("Automated: No", self.title_rows(ws)[0][COL_DESCRIPTION])
+
+    def test_an_unnumbered_precondition_is_flagged_again(self):
+        info, _wb = self.build(fixtures.simple_document(self.path("src.xlsx"),
+                                                        fixtures.case(1, pre="Have an account\nBe signed out")))
+        self.assertTrue(any("not a clean 1..n numbered list" in n for n in info.notes), info.notes)

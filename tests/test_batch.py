@@ -113,7 +113,7 @@ class ReportRows(BatchCase):
     def test_a_built_row_summarises_the_conversion(self):
         self.add_document("Login tests.xlsx", fixtures.case(1), fixtures.case(2, pre=None, exe="1. Click"))
         row = self.run_all()[0]
-        self.assertEqual((row.cases, row.steps_per_case), ("Import: 2", "1/5"))
+        self.assertEqual((row.cases, row.steps_per_case), ("Import: 2", "1/3"))    # execution steps only
         self.assertEqual(row.area_path, AREA)
         self.assertEqual(row.review, "no")
         self.assertEqual(row.note_list(), [])

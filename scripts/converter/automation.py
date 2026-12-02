@@ -44,6 +44,29 @@ def group_of(value):
     return UNMARKED
 
 
+# Values whose whole meaning is yes or no, so ADO's Automated field says all of it and the Description need not repeat it.
+PLAIN_ANSWERS = YES_WORDS | NO_WORDS | {"not automated"}
+
+
+def ado_automated(case):
+    """'Yes' or 'No' for ADO's Automated field.
+
+    Yes only for a case the source marks automated in an Automated column. An "Automatable" column says a case COULD be
+    automated, not that it is, and the manual team skips anything marked Automated: reading "Automatable: Yes" as Yes
+    would leave tests nobody runs. Blank, unclear and Automatable values are No, ADO's own default."""
+    if case.automated_label.lower().startswith("automatable"):
+        return "No"
+    return "Yes" if group_of(case.automated) == AUTOMATED else "No"
+
+
+def says_more_than_the_field(case):
+    """True when the source value carries something ADO's Yes/No field cannot ("Yes, partially", "N/A", a blank, any
+    Automatable value), so its exact wording is kept in the Description."""
+    value = (case.automated or "").strip().lower()
+    return (case.automated_label.lower().startswith("automatable") or not value
+            or re.sub(r"\s+", " ", value) not in PLAIN_ANSWERS)
+
+
 def grouped(cases):
     """{AUTOMATED: [case], MANUAL: [case], UNMARKED: [case]} for one sheet's cases."""
     groups = {AUTOMATED: [], MANUAL: [], UNMARKED: []}
