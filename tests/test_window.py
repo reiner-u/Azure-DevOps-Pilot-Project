@@ -89,10 +89,52 @@ class WindowSize(unittest.TestCase):
                 self.assertLessEqual(bottom, self.app.winfo_height(),
                                      f"footer button {button.cget('text')!r} falls off a {height}px window")
 
+    def test_nothing_is_wider_than_the_window_it_opens_in(self):
+        """Width as well as height: one long label on the defects tab once made the window want 1093px when it opens
+        at 1040px, and the right-hand edge of every tab was cut off."""
+        self.app.update_idletasks()
+        width = int(self.app.geometry().split("+")[0].split("x")[0])
+        self.assertLessEqual(self.app.winfo_reqwidth(), width)
+
     def test_the_window_opens_no_larger_than_the_screen(self):
         width, height = (int(n) for n in self.app.geometry().split("+")[0].split("x"))
         self.assertLessEqual(width, self.app.winfo_screenwidth())
         self.assertLessEqual(height, self.app.winfo_screenheight())
+
+
+@unittest.skipUnless(HAVE_TK, "needs tkinter and a screen")
+class IterationBox(unittest.TestCase):
+    """The Iteration Path box under the Area Path: test plans for different academic years share an area and differ
+    only by iteration, so it is chosen per run and remembered like the area."""
+
+    def open_app(self):
+        from converter_ui.app import App
+        app = App()
+        self.addCleanup(app.destroy)
+        app.withdraw()
+        return app
+
+    def setUp(self):
+        from converter_ui import defect_settings, defects_tab, settings_store
+        from test_defect_tab import FakeStore
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        settings_store.SETTINGS_FILE = os.path.join(self._tmp.name, "gui_settings.json")
+        defect_settings.SETTINGS_FILE = os.path.join(self._tmp.name, "defect_settings.json")
+        real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
+        self.addCleanup(setattr, defects_tab, "STORE", real_store)
+
+    def test_it_is_remembered_between_runs(self):
+        app = self.open_app()
+        app.folders.iteration.set("Team/Academic Year 2025 - 2026")
+        self.assertTrue(app.folders.full_iteration_path().endswith("\\Team\\Academic Year 2025 - 2026"))
+        app.save_settings()
+        self.assertEqual(self.open_app().folders.iteration.get(), "Team\\Academic Year 2025 - 2026")
+
+    def test_a_blank_box_means_no_iteration(self):
+        app = self.open_app()
+        app.folders.iteration.set("   ")
+        self.assertEqual(app.folders.full_iteration_path(), "")
 
 
 @unittest.skipUnless(HAVE_TK, "needs tkinter and a screen")

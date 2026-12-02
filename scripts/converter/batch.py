@@ -31,6 +31,8 @@ class ReportRow:
     sheets_used: str = ""
     column_map: str = ""
     notes: str = ""                # review notes joined with " | "
+    iteration_path: str = ""       # the Iteration Path it was built with (blank: none written). Last, so the older
+                                   # columns keep their positions for anyone reading the CSV by column
 
     @property
     def built(self):
@@ -77,10 +79,10 @@ def feature_title(source_name):
     return re.sub(r"\s+", " ", os.path.splitext(source_name)[0].replace("_", " ")).strip()
 
 
-def convert_file(name, source_dir, imports_dir, force=False, dry_run=False, label_from=None, area=None):
+def convert_file(name, source_dir, imports_dir, force=False, dry_run=False, label_from=None, area=None, iteration=""):
     """Convert one file from the To Convert folder. Never raises: always returns a ReportRow."""
     area = area or area_path.DEFAULT
-    row = ReportRow(source=name, area_path=area)
+    row = ReportRow(source=name, area_path=area, iteration_path=iteration or "")
     if not name.lower().endswith(".xlsx"):
         row.status = "skipped: not an .xlsx file (save older .xls / .xlsm files as .xlsx first)"
         return row
@@ -91,7 +93,7 @@ def convert_file(name, source_dir, imports_dir, force=False, dry_run=False, labe
     out_name = f"{import_stem(name)}_AzureDevOps_Import_V{max(versions, default=0) + 1}.xlsx"
     try:
         info = convert(os.path.join(source_dir, name), os.path.join(imports_dir, out_name), feature_title(name),
-                       label_from, dry_run, area)
+                       label_from, dry_run, area, iteration)
     except NotATestDocument as e:
         row.status = (f"skipped: {e} (move it out of the {settings.SOURCE_DIRNAME} folder so it stops being "
                       f"reported every run)" if str(e).startswith("not a test document")
@@ -119,14 +121,14 @@ def convert_file(name, source_dir, imports_dir, force=False, dry_run=False, labe
     return row
 
 
-def run_all(source_dir, imports_dir, force, dry_run, label_from, only=None, progress=None, area=None):
+def run_all(source_dir, imports_dir, force, dry_run, label_from, only=None, progress=None, area=None, iteration=""):
     """Convert every file in the To Convert folder (or just the names in `only`).
     progress(i, n, row) is called after each file. Returns the list of ReportRows."""
     label_from = label_from or first_labelled_workbook(imports_dir)
     names = [name for name in source_files(source_dir) if only is None or name in only]
     rows = []
     for i, name in enumerate(names, 1):
-        row = convert_file(name, source_dir, imports_dir, force, dry_run, label_from, area)
+        row = convert_file(name, source_dir, imports_dir, force, dry_run, label_from, area, iteration)
         rows.append(row)
         if progress:
             progress(i, len(names), row)

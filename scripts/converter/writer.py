@@ -23,13 +23,19 @@ FIELD_WIDTHS = [60, 12, 40]
 TITLE_WIDTH, DESCRIPTION_WIDTH, ACTION_WIDTH, EXPECTED_WIDTH, PRECONDITION_WIDTH = 42, 55, 85, 75, 60
 
 
-def headers():
-    """The import sheet's header row. The project's own fields only when pre-conditions go to their field."""
-    return BASE_HEADERS + (FIELD_HEADERS if settings.PRECONDITIONS_IN_FIELD else [])
+ITERATION_HEADER, ITERATION_WIDTH = "Iteration Path", 48
 
 
-def widths():
-    return BASE_WIDTHS + (FIELD_WIDTHS if settings.PRECONDITIONS_IN_FIELD else [])
+def headers(iteration=False):
+    """The import sheet's header row. The project's own fields only when pre-conditions go to their field; Iteration
+    Path only when the run sets one, so a run without it writes exactly what it always did."""
+    return (BASE_HEADERS + (FIELD_HEADERS if settings.PRECONDITIONS_IN_FIELD else [])
+            + ([ITERATION_HEADER] if iteration else []))
+
+
+def widths(iteration=False):
+    return (BASE_WIDTHS + (FIELD_WIDTHS if settings.PRECONDITIONS_IN_FIELD else [])
+            + ([ITERATION_WIDTH] if iteration else []))
 
 
 HEADERS = headers()          # kept for anything that reads the module's header list directly
@@ -84,22 +90,23 @@ def estimate_row_height(texts_and_widths):
     return min(409, 15 * lines + 4)
 
 
-def write_sheet(workbook, name, cases, area_path, state):
+def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
     """Add one import sheet with all the cases (title row, then step rows)."""
     ws = workbook.create_sheet(name)
-    ws.append(headers())
-    for index, width in enumerate(widths(), 1):
+    ws.append(headers(bool(iteration_path)))
+    for index, width in enumerate(widths(bool(iteration_path)), 1):
         ws.column_dimensions[get_column_letter(index)].width = width
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F3864")
         cell.alignment = Alignment(vertical="center", wrap_text=True)
-    blank_fields = [None] * (len(FIELD_HEADERS) if settings.PRECONDITIONS_IN_FIELD else 0)
+    blank_fields = [None] * ((len(FIELD_HEADERS) if settings.PRECONDITIONS_IN_FIELD else 0) + bool(iteration_path))
+    iteration = [iteration_path] if iteration_path else []
     for case in cases:
         text = description(case)
         fields = ([case.precondition, ado_automated(case), case.automation_notes]
                   if settings.PRECONDITIONS_IN_FIELD else [])
-        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, text] + fields)
+        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, text] + fields + iteration)
         ws.row_dimensions[ws.max_row].height = estimate_row_height(
             [(case.title, TITLE_WIDTH), (text, DESCRIPTION_WIDTH), (case.precondition, PRECONDITION_WIDTH)])
         last_step = len(case.steps)
@@ -129,7 +136,7 @@ SOURCE_MAPPING_WITH_FIELDS = (
 
 
 def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, has_images, area_path, state,
-                  automation_column=None):
+                  automation_column=None, iteration_path=""):
     """The first sheet: what this workbook is and how to import it.
     `automation_column` is the source column the manual/automated split was made on, or None when nothing was split."""
     ws = workbook.active
@@ -168,6 +175,7 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
                        "per number when it is a numbered list, otherwise one step per sentence. The Expected Result sits on "
                        "the last step only. Source wording is unchanged."),
         ("Area Path", area_path),
+        ("Iteration Path", iteration_path or "Not set: ADO files the test cases under the project's root iteration."),
         ("State", state),
         ("Important", important),
         ("Source mapping", SOURCE_MAPPING_WITH_FIELDS if settings.PRECONDITIONS_IN_FIELD else

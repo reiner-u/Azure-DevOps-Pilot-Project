@@ -17,8 +17,8 @@ class ConversionRunner:
     def __init__(self):
         self.messages = queue.Queue()
 
-    def start(self, source, imports, reports, names, dry_run, force, area):
-        args = (source, imports, reports, names, dry_run, force, area)
+    def start(self, source, imports, reports, names, dry_run, force, area, iteration=""):
+        args = (source, imports, reports, names, dry_run, force, area, iteration)
         threading.Thread(target=self._work, args=args, daemon=True).start()
 
     def pending(self):
@@ -29,10 +29,10 @@ class ConversionRunner:
         except queue.Empty:
             return
 
-    def _work(self, source, imports, reports, names, dry_run, force, area):
+    def _work(self, source, imports, reports, names, dry_run, force, area, iteration):
         try:
             label = first_labelled_workbook(imports)
-            rows = run_all(source, imports, force, dry_run, label, only=set(names), area=area,
+            rows = run_all(source, imports, force, dry_run, label, only=set(names), area=area, iteration=iteration,
                            progress=lambda i, n, row: self.messages.put(("row", i, n, row)))
             report_path = None if dry_run or not rows else write_report(rows, reports)
             self.messages.put(("done", rows, report_path, dry_run))

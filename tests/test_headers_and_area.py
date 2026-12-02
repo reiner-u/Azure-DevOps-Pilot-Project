@@ -145,5 +145,21 @@ class AreaPaths(unittest.TestCase):
         self.assertEqual(area.rest_of(area.ROOT), "")
 
 
+
+class IterationPaths(unittest.TestCase):
+    def test_a_blank_box_writes_no_iteration_at_all(self):
+        self.assertEqual(area.compose_iteration(""), "")
+        self.assertEqual(area.compose_iteration("  \\ "), "")
+
+    def test_the_rest_goes_after_the_project_like_an_area(self):
+        self.assertEqual(area.compose_iteration("Team\\Year 2026 -2027"), area.ROOT + "\\Team\\Year 2026 -2027")
+
+    def test_a_full_path_typed_with_forward_slashes_is_not_doubled(self):
+        self.assertEqual(area.compose_iteration(area.ROOT + "/Team/Sprint 1"), area.ROOT + "\\Team\\Sprint 1")
+
+    def test_spacing_inside_a_name_is_kept_exactly(self):
+        """ADO matches the name exactly, and real iterations are named "Academic Year 2026 -2027"."""
+        self.assertTrue(area.compose_iteration("QA\\Academic Year 2026 -2027").endswith("Academic Year 2026 -2027"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 {
   "area_root": "Project",
   "area_rest": "Area\\Path",
-  "state": "Design"
+  "state": "Design",
+  "iteration_rest": "Team\\Iteration"
 }

@@ -556,3 +556,29 @@ class TheOldLayoutStillWorks(ConvertCase):
         info, _wb = self.build(fixtures.simple_document(self.path("src.xlsx"),
                                                         fixtures.case(1, pre="Have an account\nBe signed out")))
         self.assertTrue(any("not a clean 1..n numbered list" in n for n in info.notes), info.notes)
+
+
+class IterationPathColumn(ConvertCase):
+    ITERATION = "Demo Project\\Team\\Academic Year 2026 -2027"
+
+    def test_without_an_iteration_there_is_no_column(self):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1)))
+        self.assertNotIn("Iteration Path", [c.value for c in wb["Import"][1]])
+
+    def test_with_one_every_title_row_carries_it_and_step_rows_do_not(self):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1), fixtures.case(2)),
+                               iteration=self.ITERATION)
+        ws = wb["Import"]
+        headers = [c.value for c in ws[1]]
+        self.assertEqual(headers[-1], "Iteration Path")
+        column = len(headers) - 1
+        self.assertEqual([row[column] for row in self.title_rows(ws)], [self.ITERATION, self.ITERATION])
+        self.assertEqual({row[column] for row in self.step_rows(ws)}, {None})
+        read_me = "\n".join(str(c) for row in wb["Read Me"].iter_rows(values_only=True) for c in row if c)
+        self.assertIn(self.ITERATION, read_me)
+
+    def test_the_other_columns_do_not_move(self):
+        _info, plain = self.build(fixtures.simple_document(self.path("a.xlsx"), fixtures.case(1)), name="a_out.xlsx")
+        _info, with_it = self.build(fixtures.simple_document(self.path("b.xlsx"), fixtures.case(1)), name="b_out.xlsx",
+                                    iteration=self.ITERATION)
+        self.assertEqual([c.value for c in with_it["Import"][1]][:-1], [c.value for c in plain["Import"][1]])

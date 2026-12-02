@@ -126,7 +126,7 @@ def compose(root, rest):
 
 def defaults():
     """First run: what the command line's config files say, where they exist, so nothing has to be typed twice."""
-    found = DefectSettings(area_rest=area.DEFAULT_REST)
+    found = DefectSettings(area_rest=area.DEFAULT_REST, iteration_rest=area.ITERATION_DEFAULT_REST)
     try:
         config = ado.load_config()
         found.ado_url, found.ado_project = config.base_url, config.project

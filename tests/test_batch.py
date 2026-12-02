@@ -115,6 +115,7 @@ class ReportRows(BatchCase):
         row = self.run_all()[0]
         self.assertEqual((row.cases, row.steps_per_case), ("Import: 2", "1/3"))    # execution steps only
         self.assertEqual(row.area_path, AREA)
+        self.assertEqual(row.iteration_path, "")              # none asked for, none written
         self.assertEqual(row.review, "no")
         self.assertEqual(row.note_list(), [])
         self.assertIn("Test Cases (header row 1)", row.column_map)

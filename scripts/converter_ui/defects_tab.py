@@ -139,7 +139,8 @@ class DefectsTab(ttk.Frame):
         self.remember.grid(row=7, column=1, sticky="w", padx=6, pady=(0, 2))
         if not self.store.available():
             self.remember.state(["disabled"])        # only Windows has a Credential Manager to keep it in
-        ttk.Label(frame, textvariable=self.token_note, foreground="#555").grid(
+        # wrapped: one long line here once made the whole window wider than the laptop screen it opens on
+        ttk.Label(frame, textvariable=self.token_note, foreground="#555", wraplength=380).grid(
             row=8, column=0, columnspan=2, sticky="w", padx=6, pady=(0, 4))
         return frame
 

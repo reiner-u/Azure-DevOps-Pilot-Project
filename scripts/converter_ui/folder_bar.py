@@ -1,4 +1,4 @@
-"""The rows at the top of the window: the three folders and the ADO Area Path."""
+"""The rows at the top of the window: the three folders and the ADO Area and Iteration Paths."""
 import os
 import tkinter as tk
 from tkinter import filedialog, ttk
@@ -11,7 +11,8 @@ from .paths import ROOT
 
 class FolderBar(ttk.Frame):
     """Folder pickers (To Convert, Converted to ADO, Reports) and the Area Path row.
-    The values are the StringVars `source`, `imports`, `reports` and `area` (the editable part after the fixed root)."""
+    The values are the StringVars `source`, `imports`, `reports`, and `area` and `iteration` (the editable parts after
+    the fixed root)."""
 
     def __init__(self, parent, saved, on_folder_chosen):
         super().__init__(parent)
@@ -22,6 +23,7 @@ class FolderBar(ttk.Frame):
             if var.get().startswith(ROOT):
                 os.makedirs(var.get(), exist_ok=True)
         self.area = tk.StringVar(value=settings_store.remembered_area_rest(saved))
+        self.iteration = tk.StringVar(value=settings_store.remembered_iteration_rest(saved))
         self._build()
 
     def _build(self):
@@ -33,20 +35,27 @@ class FolderBar(ttk.Frame):
             ttk.Label(self, text=label).grid(row=row, column=0, sticky="w", **pad)
             ttk.Entry(self, textvariable=var).grid(row=row, column=1, sticky="ew", **pad)
             ttk.Button(self, text="Browse...", command=lambda v=var: self._browse(v)).grid(row=row, column=2, **pad)
-        ttk.Label(self, text="ADO Area Path").grid(row=3, column=0, sticky="w", **pad)
-        area_box = ttk.Frame(self)
-        area_box.grid(row=3, column=1, sticky="ew", **pad)
-        area_box.columnconfigure(1, weight=1)
-        ttk.Label(area_box, text=area.ROOT + " \\", relief="sunken", padding=(6, 2)).grid(row=0, column=0, sticky="ns")
-        ttk.Entry(area_box, textvariable=self.area).grid(row=0, column=1, sticky="ew")
-        ttk.Label(self, text="the part after the fixed root; blank = the root only.\nMust already exist in ADO.").grid(
-            row=3, column=2, sticky="w", **pad)
+        for row, (label, var) in enumerate((("ADO Area Path", self.area), ("ADO Iteration Path", self.iteration)), 3):
+            ttk.Label(self, text=label).grid(row=row, column=0, sticky="w", **pad)
+            box = ttk.Frame(self)
+            box.grid(row=row, column=1, sticky="ew", **pad)
+            box.columnconfigure(1, weight=1)
+            ttk.Label(box, text=area.ROOT + " \\", relief="sunken", padding=(6, 2)).grid(row=0, column=0, sticky="ns")
+            ttk.Entry(box, textvariable=var).grid(row=0, column=1, sticky="ew")
+        # one note for both rows, so the second row costs a single line of height (the window must fit a laptop)
+        ttk.Label(self, text="The part after the fixed root.\nBlank Area = the root; blank Iteration = none.\n"
+                             "Both must already exist in ADO.").grid(row=3, column=2, rowspan=2, sticky="w", **pad)
 
     def _browse(self, var):
         folder = filedialog.askdirectory(initialdir=var.get() or ROOT)
         if folder:
             var.set(os.path.normpath(folder))
             self.on_folder_chosen()
+
+    def full_iteration_path(self):
+        """The full Iteration Path for this run, or "" when the box is blank (none is written)."""
+        self.iteration.set(area.tidy(self.iteration.get()))
+        return area.compose_iteration(self.iteration.get())
 
     def full_area_path(self):
         """Tidy what was typed in the box (shown back to the person) and return the full Area Path for this run.

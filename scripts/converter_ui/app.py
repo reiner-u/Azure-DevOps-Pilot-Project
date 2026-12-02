@@ -102,7 +102,7 @@ class App(tk.Tk):
 
     def save_settings(self):
         settings_store.save(self.folders.source.get(), self.folders.imports.get(), self.folders.reports.get(),
-                            self.folders.area.get())
+                            self.folders.area.get(), self.folders.iteration.get())
 
     def on_close(self):
         if self.busy and not messagebox.askyesno("Still working", "A conversion is running. Close anyway?"):
@@ -132,6 +132,7 @@ class App(tk.Tk):
             messagebox.showinfo("Nothing selected", "Tick at least one document first.")
             return
         area_path = self.folders.full_area_path()
+        iteration_path = self.folders.full_iteration_path()
         self.save_settings()
         self.busy = True
         for button in self.buttons:
@@ -142,7 +143,7 @@ class App(tk.Tk):
         self.progress.configure(maximum=len(names), value=0)
         self.set_status("Working...")
         self.runner.start(self.folders.source.get(), self.folders.imports.get(), self.folders.reports.get(),
-                          names, dry_run, True, area_path)
+                          names, dry_run, True, area_path, iteration_path)
 
     def poll(self):
         """Handle what the background thread has reported (runs every 100 ms)."""

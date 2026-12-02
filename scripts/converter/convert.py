@@ -74,9 +74,10 @@ class AttachmentStore:
             self.save(f"reference_sheet_{slug(sheet, 30)}_{n}.{ext}", data)
 
 
-def convert(src, out, feature, label_from=None, dry_run=False, area=None):
+def convert(src, out, feature, label_from=None, dry_run=False, area=None, iteration=""):
     """Convert one source workbook. Returns a ConversionInfo with what was built and the review notes.
-    `area` is the full ADO Area Path to write on every case (default: the configured one)."""
+    `area` is the full ADO Area Path to write on every case (default: the configured one). `iteration` is the full
+    Iteration Path, written only when given (the callers that read local_config.json pass the configured one)."""
     area = area or area_path.DEFAULT
     source_wb = openpyxl.load_workbook(src)
     pictures, unanchored = extract_images(src)
@@ -113,9 +114,9 @@ def convert(src, out, feature, label_from=None, dry_run=False, area=None):
     has_pictures = (any(c.images or c.other_images for v in variants for c in v.cases) or bool(reference_pictures))
     workbook = openpyxl.Workbook()
     write_read_me(workbook, feature, os.path.basename(src), variants, plan.legacy, plan.bilingual, has_pictures,
-                  area, settings.STATE, column_header(variants))
+                  area, settings.STATE, column_header(variants), iteration)
     for variant in variants:
-        write_sheet(workbook, variant.name, variant.cases, area, settings.STATE)
+        write_sheet(workbook, variant.name, variant.cases, area, settings.STATE, iteration)
     label_data = label_bytes(label_from, src)
     save_workbook(workbook, out, label_data)
     info.label = bool(label_data)

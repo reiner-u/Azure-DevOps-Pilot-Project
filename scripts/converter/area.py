@@ -37,6 +37,20 @@ def compose(rest):
 DEFAULT = compose(DEFAULT_REST)
 
 
+# The Iteration Path works the same way: ROOT\\iteration_rest from local_config.json ("iteration_rest"). Test plans for
+# different academic years can share an Area Path and differ only by iteration, so it is set per run like the area.
+# Blank means none is written and ADO files the test case under the project's root iteration.
+ITERATION_DEFAULT_REST = tidy(_config.get("iteration_rest"))
+
+
+def compose_iteration(rest):
+    """ROOT\\rest, or "" for a blank box: no Iteration Path is written at all."""
+    return compose(rest) if tidy(rest) else ""
+
+
+ITERATION_DEFAULT = compose_iteration(ITERATION_DEFAULT_REST)
+
+
 def resolve(path):
     """The full Area Path for a path given on the command line: blank means the configured default; a path that does not
     start with the root gets the root put in front."""
