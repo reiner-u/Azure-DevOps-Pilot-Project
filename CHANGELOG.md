@@ -3,6 +3,9 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.02.1
+- The Pre Condition field is now called Pre Requisite in ADO (renamed by Vandhana on Dec 2), and the import matches columns to fields by name, so the column is now headed "Pre Requisite". A workbook made by 2026.12.02 or earlier still has a "Pre Condition" column: either convert it again, or pick Pre Requisite for that column in the import's mapping screen. Same field, same content, nothing else changed.
+
 ## 2026.12.02
 - Test cases fill the project's new fields. ADO's Test Case form gained Pre Condition, Automated (Yes/No) and Automation Comment. The source pre-conditions now go into Pre Condition instead of becoming the first steps, so the Steps are the source's Execution steps only. Automated is Yes when the source's Automated column says so and No otherwise (ADO's default), and the source's Automation Notes go into Automation Comment. ADO's built-in Automation status is left at Not Automated: only ADO can set it, when a test case is linked to an automated test. A case with pre-conditions but no execution steps gets one step saying so, to carry its expected result, and the report names those cases. All three columns map by name on import, checked with a test import on Dec 2.
 - An ADO Iteration Path box sits under the Area Path. It starts at the 26-27 academic year, since the old pilot test plan no longer exists, and an Iteration Path column is written only when the box is filled in.
