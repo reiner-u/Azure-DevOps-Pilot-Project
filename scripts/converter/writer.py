@@ -7,7 +7,12 @@ Layout of an import sheet: two kinds of rows per test case.
 The expected result sits on the last step only. ID and Assigned To stay blank (ADO creates new test cases). ADO's built-in
 Automation status is not written: it starts at Not Automated, and only ADO can set it to Automated, when a test case is
 linked to an automated test.
+
+Description and Pre Condition are HTML fields in ADO: a plain line break there is lost on import (the lines run together), so
+those two cells are written as HTML, with <br/> between lines and &, < and > escaped (see html_lines).
 """
+import html
+
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -79,6 +84,25 @@ def description(case):
     return "\n".join(lines)
 
 
+LINE_BREAK = "<br/>\n"
+
+
+def html_lines(text):
+    """Text for an ADO HTML field (Description, Pre Condition). ADO joins plain lines into one there, so lines are separated
+    by <br/>; the newline after each tag only keeps the cell readable in Excel. &, < and > are escaped first, or a source
+    placeholder such as '< randomized question >' would be read as a tag and vanish."""
+    if not text:
+        return text
+    return LINE_BREAK.join(html.escape(line, quote=False) for line in str(text).split("\n"))
+
+
+def plain_lines(text):
+    """The reverse of html_lines: the text as the source had it (for checks and tests)."""
+    if not text:
+        return text
+    return "\n".join(html.unescape(line) for line in str(text).split(LINE_BREAK))
+
+
 def estimate_row_height(texts_and_widths):
     """Excel does not auto-fit rows when a file is written, so guess the height from the longest wrapped text."""
     lines = 1
@@ -104,9 +128,11 @@ def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
     iteration = [iteration_path] if iteration_path else []
     for case in cases:
         text = description(case)
-        fields = ([case.precondition, ado_automated(case), case.automation_notes]
+        # Automation Comment stays plain text until the field's type in ADO is known (no source comment has a line break)
+        fields = ([html_lines(case.precondition), ado_automated(case), case.automation_notes]
                   if settings.PRECONDITIONS_IN_FIELD else [])
-        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, text] + fields + iteration)
+        ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, html_lines(text)]
+                  + fields + iteration)
         ws.row_dimensions[ws.max_row].height = estimate_row_height(
             [(case.title, TITLE_WIDTH), (text, DESCRIPTION_WIDTH), (case.precondition, PRECONDITION_WIDTH)])
         last_step = len(case.steps)
@@ -170,6 +196,10 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
                    + (f", {', '.join(FIELD_HEADERS)}" if settings.PRECONDITIONS_IN_FIELD else "")
                    + ". Step rows beneath it: Test Step, Step Action, Step Expected only. Test Step, Step Action and Step "
                      "Expected must be on the same row."),
+        ("Line breaks", "Description" + (" and Pre Condition are HTML fields" if settings.PRECONDITIONS_IN_FIELD else
+                        " is an HTML field") + " in ADO, so their lines are separated by <br/> and &, < and > are written "
+                        "as &amp;, &lt; and &gt;. ADO shows the original text on separate lines; leave the tags in place "
+                        "if you edit this sheet."),
         ("Test steps", PRECONDITION_EXPLANATION if settings.PRECONDITIONS_IN_FIELD else
                        "Source pre-condition items are steps 1..n (one per step). The source Execution text follows: one step "
                        "per number when it is a numbered list, otherwise one step per sentence. The Expected Result sits on "

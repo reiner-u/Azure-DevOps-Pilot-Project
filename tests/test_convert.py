@@ -12,6 +12,7 @@ from converter import area, settings
 from converter.convert import convert
 from converter.automation import AUTOMATED, MANUAL, UNMARKED, group_of
 from converter.planning import NotATestDocument
+from converter.writer import plain_lines
 
 AREA = "Demo Project\\Demo Area"
 COL_DESCRIPTION, COL_PRECONDITION, COL_AUTOMATED, COL_COMMENT = 9, 10, 11, 12      # columns of a title row
@@ -33,8 +34,16 @@ class ConvertCase(unittest.TestCase):
         return info, openpyxl.load_workbook(out)
 
     @staticmethod
-    def title_rows(ws):
+    def raw_title_rows(ws):
+        """Title rows exactly as written (Description and Pre Condition as HTML)."""
         return [row for row in ws.iter_rows(min_row=2, values_only=True) if row[1] == "Test Case"]
+
+    @classmethod
+    def title_rows(cls, ws):
+        """Title rows with Description and Pre Condition read back as plain text; HtmlFields checks the HTML itself."""
+        html_columns = (COL_DESCRIPTION, COL_PRECONDITION) if settings.PRECONDITIONS_IN_FIELD else (COL_DESCRIPTION,)
+        return [tuple(plain_lines(value) if index in html_columns and isinstance(value, str) else value
+                      for index, value in enumerate(row)) for row in cls.raw_title_rows(ws)]
 
     @staticmethod
     def step_rows(ws):
@@ -533,6 +542,59 @@ class TheNewAutomationFields(ConvertCase):
         rows = self.title_rows(wb["Import"])
         self.assertEqual([row[COL_COMMENT] for row in rows], ["Runs nightly", None])
         self.assertNotIn("Automation notes", rows[0][COL_DESCRIPTION])
+
+
+class HtmlFields(ConvertCase):
+    """Description and Pre Condition are HTML fields in ADO: the Dec 2 import probe showed plain line breaks collapse there."""
+
+    def first_title_row(self, *cases):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), *cases))
+        return self.raw_title_rows(wb["Import"])[0], wb
+
+    def test_pre_condition_lines_are_separated_by_br(self):
+        row, _wb = self.first_title_row(fixtures.case(1))
+        self.assertEqual(row[COL_PRECONDITION], "1. Open the sign-in page<br/>\n2. Have an active account")
+
+    def test_description_lines_are_separated_by_br(self):
+        row, _wb = self.first_title_row(fixtures.case(1))
+        self.assertEqual(row[COL_DESCRIPTION].split("<br/>\n"), [
+            "Source scenario ID: DEMO_Login_001", "Business requirement ID: BR_001", "Test scenario type: Manual",
+            "Original author: A. Tester"])
+
+    def test_angle_brackets_and_ampersands_are_escaped_so_they_survive(self):
+        row, _wb = self.first_title_row(fixtures.case(1, pre="Answer < randomized question > & save",
+                                                      author="Smith & Co <QA>", title="Fees & charges <draft>"))
+        self.assertEqual(row[COL_PRECONDITION], "Answer &lt; randomized question &gt; &amp; save")
+        self.assertIn("Original author: Smith &amp; Co &lt;QA&gt;", row[COL_DESCRIPTION])
+        self.assertEqual(row[2], "Fees & charges <draft>")          # the Title is a plain field: written as it is
+
+    def test_steps_and_expected_results_are_written_as_they_are(self):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"),
+                                                        fixtures.case(1, exe="Pick <option A> & continue", exp="A & B")))
+        step = self.step_rows(wb["Import"])[-1]
+        self.assertEqual((step[4], step[5]), ("Pick <option A> & continue", "A & B"))
+
+    def test_a_one_line_field_has_no_tags(self):
+        row, _wb = self.first_title_row(fixtures.case(1, pre="Have an account"))
+        self.assertEqual(row[COL_PRECONDITION], "Have an account")
+
+    def test_the_text_comes_back_unchanged(self):
+        text = "A & B\n< randomized question >\nalready &amp; escaped\n<br/> as text"
+        from converter.writer import html_lines
+        self.assertEqual(plain_lines(html_lines(text)), text)
+        self.assertEqual(html_lines(""), "")
+        self.assertIsNone(html_lines(None))
+
+    def test_the_read_me_explains_the_tags(self):
+        _row, wb = self.first_title_row(fixtures.case(1))
+        notes = {row[0]: row[1] for row in wb["Read Me"].iter_rows(values_only=True)}
+        self.assertIn("<br/>", notes["Line breaks"])
+
+    def test_the_old_layout_writes_its_description_as_html_too(self):
+        self.addCleanup(setattr, settings, "PRECONDITIONS_IN_FIELD", settings.PRECONDITIONS_IN_FIELD)
+        settings.PRECONDITIONS_IN_FIELD = False
+        row, _wb = self.first_title_row(fixtures.case(1))
+        self.assertIn("<br/>\n", row[COL_DESCRIPTION])
 
 
 class TheOldLayoutStillWorks(ConvertCase):
