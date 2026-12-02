@@ -70,7 +70,7 @@ def split_precondition(text):
 
 
 def precondition_text(text, split):
-    """The pre-condition as it goes into ADO's Pre Requisite field, which takes free text rather than one item per row.
+    """The pre-condition as it goes into ADO's Pre Condition field, which takes free text rather than one item per row.
 
     A clean 1..n list is written one numbered item per line, so a list typed on a single line ("1. Open 2. Sign in")
     reads as a list; its numbers are the source's own. Anything else is the source's own lines, blank lines dropped."""

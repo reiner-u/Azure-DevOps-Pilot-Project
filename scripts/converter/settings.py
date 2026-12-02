@@ -46,12 +46,16 @@ LOCAL_CONFIG = load_local_config()
 STATE = LOCAL_CONFIG.get("state") or "Design"        # the work item State written on every test case
 
 # Where a test case's pre-conditions go. The ADO Test Case form gained a Pre Condition field in Dec 2026 (the licensing
-# team asked for it; renamed Pre Requisite on Dec 2), so pre-conditions go there and the Steps hold only the Execution steps. False restores the earlier
+# team asked for it), so pre-conditions go there and the Steps hold only the Execution steps. False restores the earlier
 # layout, in which the pre-condition items were the first steps.
 PRECONDITIONS_IN_FIELD = True
 
 # The display names of the Test Case fields added for this project in Dec 2026. The import matches columns to fields by
 # these names, so they must be spelled exactly as the Test Case form shows them.
-PRECONDITION_FIELD = "Pre Requisite"      # was "Pre Condition" until Vandhana renamed it on Dec 2, 2026
+PRECONDITION_FIELD = "Pre Condition"
+# What the Test Case form shows for that field since Dec 2. Only the label changed: ADO cannot rename a field, and the
+# import matches field NAMES, so a column headed "Pre Requisite" was auto-mapped to Revised Date. Use the label only in
+# text people read in ADO, never as a column header.
+PRECONDITION_LABEL = "Pre Requisite"
 AUTOMATED_FIELD = "Automated"                       # Yes / No, defaults to No in ADO
 AUTOMATION_COMMENT_FIELD = "Automation Comment"     # free text

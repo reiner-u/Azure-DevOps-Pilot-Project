@@ -17,7 +17,7 @@ from .text import (MAX_TITLE_LENGTH, clean, list_for_note, norm, short_id, short
 # The step written when a source case has pre-conditions and an expected result but no Execution steps. Before the Pre
 # Condition field existed the pre-condition items were the steps and the expected result sat on the last of them; now
 # they are in the field, so the expected result needs a step of its own. It says plainly that the tool wrote it.
-NO_EXECUTION_STEP = "(No execution steps in the source document: see Pre Requisite)"
+NO_EXECUTION_STEP = "(No execution steps in the source document: see Pre Requisite)"    # the form's label for Pre Condition
 
 
 @dataclass
@@ -40,7 +40,7 @@ class Case:
     fields_present: set = field(default_factory=set)  # which optional columns the source sheet has ("br", "type", ...)
     extras: list = field(default_factory=list)        # [(header, text)] of columns the converter does not know
     steps: list = field(default_factory=list)         # the step actions written to ADO (see Case.read in CaseReader)
-    precondition: Optional[str] = None                # the pre-condition text for ADO's Pre Requisite field
+    precondition: Optional[str] = None                # the pre-condition text for ADO's Pre Condition field
     precondition_steps: list = field(default_factory=list)    # the pre-condition split into items (for the checks)
     steps_placeholder: bool = False                   # no execution steps: one placeholder step carries the expected result
     n_execution_steps: int = 0
