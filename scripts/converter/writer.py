@@ -137,7 +137,10 @@ def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
             [(case.title, TITLE_WIDTH), (text, DESCRIPTION_WIDTH), (case.precondition, PRECONDITION_WIDTH)])
         last_step = len(case.steps)
         for number, action in enumerate(case.steps, 1):
-            expected = case.expected if number == last_step else None
+            if case.expected_per_step:
+                expected = case.expected_per_step[number - 1]
+            else:
+                expected = case.expected if number == last_step else None
             ws.append([None, None, None, number, action, expected, None, None, None, None] + blank_fields)
             ws.row_dimensions[ws.max_row].height = estimate_row_height([(action, ACTION_WIDTH), (expected, EXPECTED_WIDTH)])
     wrap_top = Alignment(wrap_text=True, vertical="top")
@@ -150,8 +153,9 @@ def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
 PRECONDITION_EXPLANATION = (
     "The source Pre-condition goes into the Pre Condition field (the Test Case form labels it Pre Requisite), in the "
     "source's own words (a clean numbered list one item per line). The Steps are the source Execution text: one step per number when it is a numbered list, otherwise one "
-    "step per sentence. The Expected Result sits on the last step only. A case with pre-conditions but no Execution steps "
-    "gets one step saying so, to carry its Expected Result; the conversion report names those cases.")
+    "step per sentence. The Expected Result sits on the last step, unless it is a numbered list exactly as long as the "
+    "numbered steps: then item 1 is on step 1, item 2 on step 2 and so on (the conversion report names those). A case "
+    "with pre-conditions but no Execution steps gets one step saying so, to carry its Expected Result; the conversion report names those cases.")
 SOURCE_MAPPING_WITH_FIELDS = (
     "Title = the source description; Pre Condition = the source pre-condition; Automated = Yes when the source marks the case "
     "automated in an Automated column, otherwise No (ADO's default); Automation Comment = the source's Automation Notes; "

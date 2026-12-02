@@ -12,6 +12,9 @@ OPTIONS:              --label-from <xlsx>   copy the Microsoft sensitivity label
                       root gets the root put in front; default: scripts/local_config.json)
                       --iteration <path>    the ADO Iteration Path, the same way (default: iteration_rest in
                                             local_config.json; --iteration "" writes none)
+                      --results-on-last-step  keep every expected result whole on the last step, even a numbered one as
+                                            long as the numbered steps (use it for a document whose numbered results
+                                            are outcomes of the whole scenario rather than one per step)
                       --source-dir / --imports-dir / --reports-dir   override the default folders
 
 HOW A WORKBOOK IS READ (adapts to the file; nothing is hardcoded to one document):
@@ -66,6 +69,8 @@ def build_parser():
     parser.add_argument("--area", help="ADO Area Path to write on every test case (default: scripts/local_config.json)")
     parser.add_argument("--iteration", help="ADO Iteration Path to write on every test case: a full path or the part after "
                                             "the project (default: iteration_rest in scripts/local_config.json; '' for none)")
+    parser.add_argument("--results-on-last-step", action="store_true",
+                        help="do not spread a numbered expected result across the numbered steps")
     parser.add_argument("--source-dir")
     parser.add_argument("--imports-dir")
     parser.add_argument("--reports-dir")
@@ -108,6 +113,8 @@ def main(argv=None):
         pass
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.results_on_last_step:
+        settings.PAIR_EXPECTED_RESULTS = False
     area = area_path.resolve(args.area) if args.area else area_path.DEFAULT
     args.iteration_path = (area_path.compose_iteration(args.iteration) if args.iteration is not None
                            else area_path.ITERATION_DEFAULT)

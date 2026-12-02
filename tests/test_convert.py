@@ -605,6 +605,73 @@ class HtmlFields(ConvertCase):
         self.assertIn("<br/>\n", row[COL_DESCRIPTION])
 
 
+class ExpectedResultsPerStep(ConvertCase):
+    """A numbered expected result as long as the numbered steps is spread across them (settings.PAIR_EXPECTED_RESULTS)."""
+    TWO_STEPS = "1. Validate Application Status 2. Validate the Dashboard"
+
+    def expected_column(self, **changes):
+        info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, **changes)))
+        return [r[5] for r in self.step_rows(wb["Import"])], info
+
+    def test_each_result_goes_on_its_own_step(self):
+        expected, info = self.expected_column(exe=self.TWO_STEPS, exp="1. Resulting Application Status= Pending\n"
+                                                                      "2. On Dashboard, shown under My Pending Tasks")
+        self.assertEqual(expected, ["Resulting Application Status= Pending", "On Dashboard, shown under My Pending Tasks"])
+        self.assertTrue(any("item 1 is on step 1" in n and "'001'" in n for n in info.notes), info.notes)
+
+    def test_more_results_than_steps_stay_whole_on_the_last_step(self):
+        exp = "1. Status = Invalid 2. Not on the dashboard 3. Search shows it"
+        expected, info = self.expected_column(exe=self.TWO_STEPS, exp=exp)
+        self.assertEqual(expected, [None, exp])
+        self.assertTrue(any("different number of items than the steps" in n for n in info.notes), info.notes)
+
+    def test_fewer_results_than_steps_stay_whole_on_the_last_step(self):
+        expected, _info = self.expected_column(exp="1. Signed in 2. Home page shown")      # three steps
+        self.assertEqual(expected, [None, None, "1. Signed in 2. Home page shown"])
+
+    def test_steps_split_by_sentence_are_never_paired(self):
+        expected, info = self.expected_column(exe="Validate the status. Validate the dashboard.", exp="1. Pending 2. Shown")
+        self.assertEqual(expected, [None, "1. Pending 2. Shown"])
+        self.assertFalse(any("different number of items" in n for n in info.notes), info.notes)
+
+    def test_a_result_with_an_intro_line_is_not_split(self):
+        exp = "Verify that:\n1. Pending\n2. Shown"
+        expected, _info = self.expected_column(exe=self.TWO_STEPS, exp=exp)
+        self.assertEqual(expected, [None, exp])
+
+    def test_an_unnumbered_result_stays_on_the_last_step(self):
+        expected, info = self.expected_column(exe=self.TWO_STEPS, exp="Status is Pending and it is on the dashboard")
+        self.assertEqual(expected, [None, "Status is Pending and it is on the dashboard"])
+        self.assertFalse(any("item 1 is on step 1" in n for n in info.notes))
+
+    def test_the_switch_turns_it_off(self):
+        self.addCleanup(setattr, settings, "PAIR_EXPECTED_RESULTS", settings.PAIR_EXPECTED_RESULTS)
+        settings.PAIR_EXPECTED_RESULTS = False
+        expected, _info = self.expected_column(exe=self.TWO_STEPS, exp="1. Pending 2. Shown")
+        self.assertEqual(expected, [None, "1. Pending 2. Shown"])
+
+    def test_the_command_line_can_keep_results_on_the_last_step(self):
+        import contextlib, io
+        from converter import cli
+        self.addCleanup(setattr, settings, "PAIR_EXPECTED_RESULTS", settings.PAIR_EXPECTED_RESULTS)
+        source = fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, exe=self.TWO_STEPS, exp="1. Pending 2. Shown"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main([source, self.path("cli.xlsx"), "Demo feature", "--area", AREA, "--results-on-last-step"])
+        rows = self.step_rows(openpyxl.load_workbook(self.path("cli.xlsx"))["Import"])
+        self.assertEqual([r[5] for r in rows], [None, "1. Pending 2. Shown"])
+
+    def test_the_review_note_says_how_to_undo_a_wrong_pairing(self):
+        _expected, info = self.expected_column(exe=self.TWO_STEPS, exp="1. Pending 2. Shown")
+        self.assertTrue(any("--results-on-last-step" in n for n in info.notes), info.notes)
+
+    def test_the_old_layout_never_pairs(self):
+        self.addCleanup(setattr, settings, "PRECONDITIONS_IN_FIELD", settings.PRECONDITIONS_IN_FIELD)
+        settings.PRECONDITIONS_IN_FIELD = False         # its steps start with the pre-condition items, so numbers would not line up
+        expected, _info = self.expected_column(exe=self.TWO_STEPS, exp="1. Pending 2. Shown")
+        self.assertEqual(expected[-1], "1. Pending 2. Shown")
+        self.assertEqual(expected.count(None), len(expected) - 1)
+
+
 class TheOldLayoutStillWorks(ConvertCase):
     """settings.PRECONDITIONS_IN_FIELD = False brings back the layout used before the Pre Condition field existed."""
 

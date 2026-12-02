@@ -81,6 +81,16 @@ def precondition_text(text, split):
     return "\n".join(norm(line) for line in str(text).splitlines() if line.strip())
 
 
+def expected_per_step(expected, steps, numbering):
+    """The expected result one item per step: only when the steps are a clean 1..n list (NUMBERED) of two or more, and the
+    expected result is a clean 1..n list of exactly as many items. Otherwise None, and the result stays on the last step.
+    Both lists must start at the top of their cells, so a result with an intro line ("Verify: 1. ... 2. ...") is never split."""
+    if numbering != NUMBERED or len(steps) < 2 or not expected:
+        return None
+    items = split_numbered(expected)
+    return items if items is not None and len(items) == len(steps) else None
+
+
 def split_execution(text):
     """A numbered list gives one step per number; otherwise one step per sentence."""
     if not text or not str(text).strip():

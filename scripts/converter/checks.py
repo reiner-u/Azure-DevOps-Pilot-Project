@@ -13,7 +13,7 @@ from collections import namedtuple
 import openpyxl
 
 from . import settings
-from .steps import NOT_NUMBERED, RENUMBERED
+from .steps import NOT_NUMBERED, NUMBERED, RENUMBERED, split_numbered
 from .text import MAX_TITLE_LENGTH, list_for_note, short_id
 
 # Phrases that mean a step relies on another case ("refer to the pre-conditions in 001"): an ADO case has to stand alone.
@@ -126,6 +126,31 @@ def _no_execution_steps(v, ctx):
                 f"in ADO, or fix the source)")
 
 
+def _expected_results_paired(v, ctx):
+    names = _labels(v.cases, lambda c: c.expected_per_step)
+    if names:
+        return (f"{v.tag}: the expected result is a numbered list as long as the numbered steps for {list_for_note(names)}, "
+                f"so item 1 is on step 1, item 2 on step 2 and so on. Check that each result belongs to its step: when the "
+                f"numbered results are outcomes of the whole scenario instead, move them back to the last step in this "
+                f"workbook before importing, or convert the document again with --results-on-last-step")
+
+
+def _expected_results_do_not_match_steps(v, ctx):
+    """A numbered result and numbered steps that do not pair up: left whole on the last step, as always."""
+    if not (settings.PRECONDITIONS_IN_FIELD and settings.PAIR_EXPECTED_RESULTS):
+        return None
+
+    def mismatched(c):
+        items = split_numbered(c.expected) if c.expected else None
+        return (not c.expected_per_step and c.execution_numbering == NUMBERED and len(c.steps) >= 2
+                and items is not None and len(items) >= 2)
+    names = _labels(v.cases, mismatched)
+    if names:
+        return (f"{v.tag}: the expected result is numbered but has a different number of items than the steps for "
+                f"{list_for_note(names)}; it is left whole on the last step (split it across the steps in ADO if the "
+                f"items do belong to particular steps)")
+
+
 def _automatable_is_not_automated(v, ctx):
     if not settings.PRECONDITIONS_IN_FIELD or not v.cases:
         return None
@@ -213,6 +238,8 @@ CHECKS = (
     (_joined_titles, True),
     (_no_steps, True),
     (_no_execution_steps, True),
+    (_expected_results_paired, False),
+    (_expected_results_do_not_match_steps, False),
     (_automatable_is_not_automated, True),
     (_precondition_split_by_line, True),
     (_execution_renumbered, True),

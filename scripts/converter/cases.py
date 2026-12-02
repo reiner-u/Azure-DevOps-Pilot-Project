@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 
 from .headers import IGNORED_COLUMN
 from . import settings
-from .steps import NOT_NUMBERED, precondition_text, split_execution, split_precondition
+from .steps import NOT_NUMBERED, expected_per_step, precondition_text, split_execution, split_precondition
 from .text import (MAX_TITLE_LENGTH, clean, list_for_note, norm, short_id, shorten_title, tidy_lines)
 
 
@@ -42,6 +42,7 @@ class Case:
     steps: list = field(default_factory=list)         # the step actions written to ADO (see Case.read in CaseReader)
     precondition: Optional[str] = None                # the pre-condition text for ADO's Pre Condition field
     precondition_steps: list = field(default_factory=list)    # the pre-condition split into items (for the checks)
+    expected_per_step: Optional[list] = None          # the expected result split one item per step (settings.PAIR_EXPECTED_RESULTS)
     steps_placeholder: bool = False                   # no execution steps: one placeholder step carries the expected result
     n_execution_steps: int = 0
     precondition_fell_back: bool = False              # pre-condition was not a clean numbered list
@@ -144,6 +145,8 @@ class CaseReader:
             if not case.steps and case.precondition and (case.expected or case.images):
                 # the pre-condition used to be the steps; without them the expected result would have nowhere to sit
                 case.steps, case.steps_placeholder = [NO_EXECUTION_STEP], True
+            if settings.PAIR_EXPECTED_RESULTS:
+                case.expected_per_step = expected_per_step(case.expected, case.steps, execution.numbering)
         else:
             case.steps = pre.steps + execution.steps
         case.variant_note = self.variant.variant_note

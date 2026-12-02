@@ -10,7 +10,7 @@ import sys
 
 # Shown in the window's title bar. Bump it for every release (see CHANGELOG.md). build_exe.bat reads this exact line, so keep
 # it as TOOL_VERSION = "..." on a line of its own, with no comment after it.
-TOOL_VERSION = "2026.12.02.1"
+TOOL_VERSION = "2026.12.02.2"
 
 # Folders used by default, next to the scripts' project folder or next to the exe.
 SOURCE_DIRNAME = "To Convert"
@@ -49,6 +49,12 @@ STATE = LOCAL_CONFIG.get("state") or "Design"        # the work item State writt
 # team asked for it), so pre-conditions go there and the Steps hold only the Execution steps. False restores the earlier
 # layout, in which the pre-condition items were the first steps.
 PRECONDITIONS_IN_FIELD = True
+
+# A numbered expected result usually answers the numbered steps one for one ("1. Validate the status 2. Validate the
+# dashboard" / "1. Status = Pending 2. Shown under My Pending Tasks"). When both are clean 1..n lists of the same length,
+# item 1 goes on step 1, item 2 on step 2 and so on; anything else stays whole on the last step. Needs the Pre Condition
+# field, because only then are the steps the execution steps alone. False puts every expected result on the last step.
+PAIR_EXPECTED_RESULTS = True
 
 # The display names of the Test Case fields added for this project in Dec 2026. The import matches columns to fields by
 # these names, so they must be spelled exactly as the Test Case form shows them.
