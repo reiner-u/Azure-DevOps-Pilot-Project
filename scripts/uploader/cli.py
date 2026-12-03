@@ -50,6 +50,8 @@ def print_run(run):
         print(line)
         for note in r.notes + r.mismatches:
             print("      " + note)
+    for note in run.notes:
+        print("Note:", note)
     print(run.summary())
 
 

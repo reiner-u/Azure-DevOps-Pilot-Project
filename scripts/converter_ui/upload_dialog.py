@@ -223,6 +223,8 @@ class UploadDialog(tk.Toplevel):
                 run = message[1]
                 if run.problems:
                     messagebox.showwarning("Stopped before anything was sent", "\n\n".join(run.problems), parent=self)
+                if run.notes:
+                    self.show_details("\n".join(f"Note: {n}" for n in dict.fromkeys(run.notes)))
                 self.set_status(run.summary())
             elif kind == "done":
                 self.summarise(message[1])

@@ -5,8 +5,9 @@ In order, and nothing is created until every check before it has passed:
   2. checks: every column with a value has a Test Case field of that name (the Dec 2 lesson: a column headed with a form
      label, "Pre Requisite", was mapped to Revised Date by the wizard); every Area and Iteration Path exists; the suite
      is in the plan
-  3. the duplicate guard: each case carries a tag made from its document, sheet, scenario ID and title; a case whose tag
-     is already on a test case in Azure DevOps is skipped, however the ledger disagrees
+  3. the duplicate guard: each case has a key made from its document, sheet, scenario ID and title, kept in the Test Case
+     field "Upload Key" when the project has one (else, as before Dec 3, in a tag of its own); a case whose key is already
+     in Azure DevOps -- in the field or in an old tag -- is skipped, however the ledger disagrees
   4. per case: upload its pictures, create it (Assigned To left blank, as the Excel import leaves it), put each picture
      on its step, add it to the suite, write the ledger line, read it back and compare with the sheet
 
@@ -25,6 +26,7 @@ from . import steps_xml, workbook
 from .testplans import TestPlans
 
 UPLOAD_TAG = "tc-upload"
+KEY_FIELD = "Upload Key"         # display name of the Test Case field that holds each case's key, when the project has it
 HTML_TYPES = ("html",)
 
 
@@ -50,6 +52,7 @@ class Run:
     create: bool
     problems: list = field(default_factory=list)       # anything that stopped the run before a case was touched
     results: list = field(default_factory=list)
+    notes: list = field(default_factory=list)          # about the run as a whole
 
     def count(self, status):
         return sum(1 for r in self.results if r.status.startswith(status))
@@ -84,6 +87,7 @@ class Uploader:
         self.ledger_path = ledger_path
         self.progress = progress or (lambda *_: None)
         self._types = {}
+        self.key_field = None          # reference name of the Upload Key field, once known (None: keys go in tags)
 
     # ----- checks -------------------------------------------------------------------------------------------------------
     def field_map(self, cases):
@@ -131,7 +135,11 @@ class Uploader:
                 if problems:
                     result.problems.extend(problems)
                     return result
-                existing = self.api.existing_tags(c.tag for c in cases)
+                self.key_field = self.api.field_names().get(KEY_FIELD)
+                existing = self.existing(cases)
+                if not self.key_field:
+                    result.notes.append(f"This project's Test Case has no {KEY_FIELD!r} field, so each test case gets a "
+                                        f"tag of its own to recognise it by. Ask for the field to keep the tag list clean.")
             except ado.AdoError as e:
                 result.problems.append(str(e))
                 return result
@@ -145,6 +153,18 @@ class Uploader:
             self.progress(index, len(cases), outcome)
         return result
 
+    def existing(self, cases):
+        """{case key: work item id} of the cases already in Azure DevOps: by the Upload Key field when there is one, and
+        by the tags used before it existed, so nothing uploaded either way is made twice."""
+        found = {}
+        if self.key_field:
+            found.update(self.api.existing_values(self.key_field, [c.key for c in cases]))
+        by_tag = self.api.existing_tags(c.tag for c in cases)
+        for case in cases:
+            if case.tag in by_tag:
+                found.setdefault(case.key, by_tag[case.tag])
+        return found
+
     def _one(self, case, mapping, existing, plan_id, suite_id, create, verify, path, sheet):
         outcome = CaseResult(case.row, case.title, pictures=len(case.pictures))
         for picture in case.missing_pictures:
@@ -152,8 +172,8 @@ class Uploader:
         if case.values.get("ID"):
             outcome.status = "skipped: it has an ID (the upload only creates new test cases)"
             return outcome
-        if case.tag in existing:
-            outcome.status, outcome.work_item_id = "already in Azure DevOps", existing[case.tag]
+        if case.key in existing:
+            outcome.status, outcome.work_item_id = "already in Azure DevOps", existing[case.key]
             return outcome
         if not case.steps:
             outcome.notes.append("no steps")
@@ -182,7 +202,11 @@ class Uploader:
         if "Assigned To" not in case.values:
             document.append(ado.add("/fields/System.AssignedTo", ""))     # else Azure DevOps assigns it to the uploader
         document.append(ado.add("/fields/Microsoft.VSTS.TCM.Steps", steps_xml.build(case.steps)))
-        document.append(ado.add("/fields/System.Tags", f"{UPLOAD_TAG}; {case.tag}"))
+        if self.key_field:
+            document.append(ado.add(f"/fields/{self.key_field}", case.key))
+            document.append(ado.add("/fields/System.Tags", UPLOAD_TAG))
+        else:
+            document.append(ado.add("/fields/System.Tags", f"{UPLOAD_TAG}; {case.tag}"))
         for picture in case.pictures:
             with open(picture.path, "rb") as fh:
                 url = self.session.upload_attachment(os.path.basename(picture.path), fh.read())
@@ -225,6 +249,8 @@ class Uploader:
             found.append(f"{len(case.pictures)} picture(s) sent, {len(attached)} attached")
         if "Assigned To" not in case.values and fields.get("System.AssignedTo"):
             found.append("Assigned To was meant to be blank")
+        if self.key_field and fields.get(self.key_field) != case.key:
+            found.append(f"{KEY_FIELD} did not read back, so a later upload would not recognise this case")
         return found
 
     def _write_ledger(self, case, outcome, path, sheet, plan_id, suite_id):

@@ -32,7 +32,8 @@ TYPES = {"Custom.PreCondition": "html", "Custom.Automated": "string", "Custom.Au
 class FakeAdo:
     """Enough of Azure DevOps for an upload: fields, paths, plans and suites, WIQL on tags, work items, attachments."""
 
-    def __init__(self, missing_paths=(), assigns_creator=True):
+    def __init__(self, missing_paths=(), assigns_creator=True, key_field=False):
+        self.fields = dict(FIELDS, **({"Upload Key": "Custom.UploadKey"} if key_field else {}))
         self.items, self.suites, self.calls = {}, {10: {"name": "Root", "parent": None, "cases": []}}, []
         self.missing_paths, self.assigns_creator, self.next_id = set(missing_paths), assigns_creator, 1000
 
@@ -57,7 +58,7 @@ class FakeAdo:
         if path.endswith("/_apis/testplan/plans"):
             return {"value": [{"id": 2, "name": "Zeta plan"}, {"id": 1, "name": "Alpha plan"}]}
         if path.endswith("/workitemtypes/Test Case/fields"):
-            return {"value": [{"name": n, "referenceName": r} for n, r in FIELDS.items()]}
+            return {"value": [{"name": n, "referenceName": r} for n, r in self.fields.items()]}
         if "/_apis/wit/fields/" in path:
             return {"type": TYPES.get(path.rsplit("/", 1)[-1], "string")}
         if "/classificationnodes/" in path:
@@ -78,6 +79,10 @@ class FakeAdo:
             if method == "POST":
                 suite["cases"] += [item["workItem"]["id"] for item in body]
             return {"value": [{"workItem": {"id": i}} for i in suite["cases"]]}
+        if path.endswith("/_apis/wit/wiql") and "[Custom.UploadKey] IN" in body["query"]:
+            keys = set(re.findall(r"'([0-9a-f]{16})'", body["query"]))
+            return {"workItems": [{"id": i} for i, item in self.items.items()
+                                  if item["fields"].get("Custom.UploadKey") in keys]}
         if path.endswith("/_apis/wit/wiql"):
             tags = re.findall(r"CONTAINS '([^']+)'", body["query"])
             return {"workItems": [{"id": i} for i, item in self.items.items()
@@ -281,6 +286,41 @@ class Creating(UploadCase):
         item["fields"]["System.Title"] = "Something else"
         mapping, _ = self.up.field_map([case])
         self.assertTrue(any(m.startswith("Title:") for m in self.up.compare(case, mapping, item)))
+
+
+class TheUploadKeyField(UploadCase):
+    """Dec 3: one tag per test case would flood the project's shared tag list, so the key goes in an "Upload Key" field
+    when the project has one. Test cases tagged the old way must still be recognised."""
+
+    def test_with_the_field_the_key_goes_there_and_only_the_shared_tag_is_added(self):
+        out = self.converted(fixtures.case(1))
+        run = self.uploader(FakeAdo(key_field=True)).run(out, "Import", 1, 10, create=True)
+        fields = self.fake.items[run.results[0].work_item_id]["fields"]
+        self.assertEqual(fields["System.Tags"], "tc-upload")
+        self.assertEqual(fields["Custom.UploadKey"], workbook.read_sheet(out, "Import")[0].key)
+        self.assertEqual(run.results[0].mismatches, [])
+        self.assertEqual(run.notes, [])
+
+    def test_with_the_field_a_second_upload_creates_nothing(self):
+        out = self.converted(fixtures.case(1), fixtures.case(2))
+        up = self.uploader(FakeAdo(key_field=True))
+        up.run(out, "Import", 1, 10, create=True)
+        again = up.run(out, "Import", 1, 10, create=True)
+        self.assertEqual([r.status for r in again.results], ["already in Azure DevOps"] * 2)
+        self.assertEqual(len(self.fake.items), 2)
+
+    def test_cases_tagged_before_the_field_existed_are_still_recognised(self):
+        out = self.converted(fixtures.case(1))
+        fake = FakeAdo()
+        self.uploader(fake).run(out, "Import", 1, 10, create=True)            # tagged the old way
+        fake.fields["Upload Key"] = "Custom.UploadKey"                         # then the field is added
+        again = self.uploader(fake).run(out, "Import", 1, 10, create=True)
+        self.assertEqual([r.status for r in again.results], ["already in Azure DevOps"])
+        self.assertEqual(len(fake.items), 1)
+
+    def test_without_the_field_the_run_says_so(self):
+        run = self.uploader().run(self.converted(fixtures.case(1)), "Import", 1, 10, create=False)
+        self.assertIn("no 'Upload Key' field", " ".join(run.notes))
 
 
 class EverySheet(UploadCase):

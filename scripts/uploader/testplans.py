@@ -117,6 +117,28 @@ class TestPlans:
         answer = self._get(f"/_apis/testplan/Plans/{plan_id}/Suites/{suite_id}/TestCase", "Test Management (Read)")
         return {int(item["workItem"]["id"]) for item in answer.get("value", [])}
 
+    def existing_values(self, reference, values, chunk=200):
+        """Which of these values a test case already holds in field `reference` -> {value: work item id}. A WIQL IN clause
+        cannot be unbounded, so it asks in chunks."""
+        values = [str(v) for v in values]
+        found = {}
+        for start in range(0, len(values), chunk):
+            part = values[start:start + chunk]
+            wanted = ", ".join(f"'{v}'" for v in part)
+            query = (f"SELECT [System.Id] FROM workitems WHERE [System.WorkItemType] = '{TEST_CASE}' "
+                     f"AND [System.TeamProject] = @project AND [{reference}] IN ({wanted})")
+            answer = self.s.request("POST", self.s._project_url("/_apis/wit/wiql", **{"api-version": API}),
+                                    {"query": query})
+            ids = [str(item["id"]) for item in answer.get("workItems", [])]
+            for start_ids in range(0, len(ids), 200):
+                items = self.s.request("GET", self.s._url("/_apis/wit/workitems", ids=",".join(ids[start_ids:start_ids + 200]),
+                                                          fields=f"System.Id,{reference}", **{"api-version": API}))
+                for item in items.get("value", []):
+                    value = item.get("fields", {}).get(reference)
+                    if value is not None:
+                        found.setdefault(str(value), item["id"])
+        return found
+
     def existing_tags(self, tags):
         """Which of these tags are already on a test case in the project -> {tag: work item id}. Azure DevOps is the
         authority on what has been uploaded, not the local ledger (which can be missing, stale or on another machine)."""
