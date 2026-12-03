@@ -8,8 +8,8 @@ The expected result sits on the last step only. ID and Assigned To stay blank (A
 Automation status is not written: it starts at Not Automated, and only ADO can set it to Automated, when a test case is
 linked to an automated test.
 
-Description and Pre Condition are HTML fields in ADO: a plain line break there is lost on import (the lines run together), so
-those two cells are written as HTML, with <br/> between lines and &, < and > escaped (see html_lines).
+Description, Pre Condition and Automation Comment are HTML fields in ADO: a plain line break there is lost on import (the
+lines run together), so those cells are written as HTML, with <br/> between lines and &, < and > escaped (see html_lines).
 """
 import html
 
@@ -128,8 +128,8 @@ def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
     iteration = [iteration_path] if iteration_path else []
     for case in cases:
         text = description(case)
-        # Automation Comment stays plain text until the field's type in ADO is known (no source comment has a line break)
-        fields = ([html_lines(case.precondition), ado_automated(case), case.automation_notes]
+        # all three free-text fields are HTML in ADO (Automation Comment's type was read from ADO on Dec 3)
+        fields = ([html_lines(case.precondition), ado_automated(case), html_lines(case.automation_notes)]
                   if settings.PRECONDITIONS_IN_FIELD else [])
         ws.append([None, "Test Case", case.title, None, None, None, area_path, None, state, html_lines(text)]
                   + fields + iteration)
@@ -203,7 +203,7 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
                    + (f", {', '.join(FIELD_HEADERS)}" if settings.PRECONDITIONS_IN_FIELD else "")
                    + ". Step rows beneath it: Test Step, Step Action, Step Expected only. Test Step, Step Action and Step "
                      "Expected must be on the same row."),
-        ("Line breaks", "Description" + (" and Pre Condition are HTML fields" if settings.PRECONDITIONS_IN_FIELD else
+        ("Line breaks", "Description" + (", Pre Condition and Automation Comment are HTML fields" if settings.PRECONDITIONS_IN_FIELD else
                         " is an HTML field") + " in ADO, so their lines are separated by <br/> and &, < and > are written "
                         "as &amp;, &lt; and &gt;. ADO shows the original text on separate lines; leave the tags in place "
                         "if you edit this sheet."),

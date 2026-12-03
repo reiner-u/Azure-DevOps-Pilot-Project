@@ -551,6 +551,11 @@ class TheNewAutomationFields(ConvertCase):
         self.assertEqual([row[COL_COMMENT] for row in rows], ["Runs nightly", None])
         self.assertNotIn("Automation notes", rows[0][COL_DESCRIPTION])
 
+    def test_the_automation_comment_is_html_like_the_other_free_text_fields(self):
+        _info, wb = self.build_with(None, ("Automation Notes", ["Nightly & weekly\nin <QA>", None]),
+                                    fixtures.case(1, auto="Yes"), fixtures.case(2, auto="Yes"))
+        self.assertEqual(self.raw_title_rows(wb["Import"])[0][COL_COMMENT], "Nightly &amp; weekly<br/>\nin &lt;QA&gt;")
+
 
 class HtmlFields(ConvertCase):
     """Description and Pre Condition are HTML fields in ADO: the Dec 2 import probe showed plain line breaks collapse there."""
