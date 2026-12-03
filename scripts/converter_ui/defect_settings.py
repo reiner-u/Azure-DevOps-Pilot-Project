@@ -3,9 +3,9 @@
 Kept apart from gui_settings.json on purpose: the Test Case Converter tab rewrites that file whole every time it saves,
 which would wipe these.
 
-NOT SECRETS. The personal access token is never written here. When the person ticks "Remember the token", it goes to
-Windows Credential Manager (defects.credential_store), encrypted under their Windows login; this file only records that
-they ticked it. The ALM cookie is remembered only as the path of the file that holds it.
+NOT SECRETS. The personal access token is never written here: it is saved on the Connections tab, into Windows
+Credential Manager. Since Dec 3, 2026 the connection fields (where ADO and ALM are, the cookie file) are set on the
+Connections tab too; the tab fills them in here for each run, so the engine and the command line are unchanged.
 
 No tkinter in here, so every rule about what makes a run valid can be tested without a window.
 """
@@ -26,6 +26,10 @@ DEFAULT_ALM_ID_FIELD = "Custom.ALMID"
 # The statuses seen in our ALM project (counted Nov 2026). The box takes anything typed, so a status added later still works.
 ALM_STATUSES = ("", "New", "Open", "Assigned", "In Progress", "Fixed", "Ready For Retest", "Re-Opened", "Need More Info",
                 "Deferred", "Rejected", "Closed")
+
+
+# Set on the Connections tab and copied in for each run (see with_connection).
+CONNECTION_FIELDS = ("ado_url", "ado_project", "alm_url", "alm_domain", "alm_project", "cookie_file")
 
 
 @dataclass
@@ -50,7 +54,6 @@ class DefectSettings:
     # how
     comments_to_discussion: bool = False
     with_attachments: bool = True
-    remember_sign_in: bool = False        # keep the token in Windows Credential Manager -- the choice, never the token
 
     # ----- what a run uses ------------------------------------------------------------------------------------------
     @property
@@ -89,19 +92,20 @@ class DefectSettings:
         found = []
         if create:
             if not self.ado_url.strip() or not self.ado_project.strip():
-                found.append("Fill in the ADO organisation URL and project.")
+                found.append("Fill in the Azure DevOps organisation URL and project on the Connections tab.")
             if not self.alm_id_field.strip():
                 found.append("Fill in the ALM ID field: without it Azure DevOps cannot be asked which defects it "
                              "already has, and a second run would create duplicates.")
             if not (token or "").strip():
-                found.append("Enter your ADO personal access token (Work Items: read & write) to create Bugs.")
+                found.append("Save a personal access token (Work Items: read & write) on the Connections tab.")
         if not (self.alm_url.strip() and self.alm_domain.strip() and self.alm_project.strip()):
-            found.append("Fill in the ALM server URL, domain and project.")
+            found.append("Fill in the ALM server URL, domain and project on the Connections tab.")
         if self.cookie_file.strip():
             if not os.path.isfile(self.cookie_file.strip()):
                 found.append(f"No ALM cookie file at {self.cookie_file.strip()}.")
         elif alm.credentials_from_environment() is None:
-            found.append("Choose the ALM cookie file (until an API key is set up, that is how the tool signs in).")
+            found.append("Choose the ALM cookie file on the Connections tab (until an API key is set up, that is how "
+                         "the tool signs in).")
         try:
             self.defect_id_list()
         except ValueError as e:
@@ -112,6 +116,13 @@ class DefectSettings:
         except ValueError:
             found.append("How many: a whole number, 1 or more.")
         return found
+
+
+def with_connection(settings, connection):
+    """These settings with the Connections tab's ConnectionSettings filled in."""
+    for name in CONNECTION_FIELDS:
+        setattr(settings, name, getattr(connection, name))
+    return settings
 
 
 def compose(root, rest):

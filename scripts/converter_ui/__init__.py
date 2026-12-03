@@ -12,6 +12,11 @@ Pieces, from the bottom up:
     defect_settings the defects tab's remembered settings (defect_settings.json; never the token) and what makes a run valid
     defect_runner   runs a defect migration on a background thread, and the texts the defects tab shows
     defects_tab     the ALM Defect Converter tab: settings, a dry run, Create, and what happened to each defect
-    app             the main window: a Test Case Converter tab built from the panels above, plus the defects tab
+    connection_settings  where ADO and ALM are (connection_settings.json; never the token)
+    connection_checks    Test connection: what the token and the ALM cookie can do, read-only
+    connections_tab the Connections tab: those settings and the token, with Save / Discard changes / Remove saved token
+    upload_runner   the Azure DevOps side of an upload, on a background thread (engine: the uploader package)
+    upload_dialog   the Upload to ADO window: workbook, sheet, plan and suite, a check, the upload, each case's result
+    app             the main window: Test Case Converter tab (with Upload to ADO), the defects tab, the Connections tab
     selftest        a hidden-window check used after building the exe
 """

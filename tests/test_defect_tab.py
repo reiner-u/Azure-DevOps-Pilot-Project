@@ -28,32 +28,7 @@ except Exception:
     HAVE_TK = False
 
 
-class FakeStore:
-    """Stands in for Windows Credential Manager, so no test ever reads or writes the real one."""
-
-    def __init__(self, token=None, available=True):
-        self.token, self._available, self.saves = token, available, 0
-
-    def available(self):
-        return self._available
-
-    def load(self):
-        return self.token
-
-    def save(self, token):
-        self.token, self.saves = token.strip(), self.saves + 1
-
-    def forget(self):
-        had, self.token = self.token is not None, None
-        return had
-
-
-def without_ado_pat(test):
-    """Run with ADO_PAT unset, whatever the machine running the tests has set."""
-    patcher = mock.patch.dict(os.environ)
-    patcher.start()
-    test.addCleanup(patcher.stop)
-    os.environ.pop("ADO_PAT", None)
+from gui_fixtures import FakeStore, isolate_window, without_ado_pat      # noqa: E402,F401
 
 
 def settings(**changes):
@@ -100,7 +75,7 @@ class TheSettings(unittest.TestCase):
             fh.write("QCSession=abc")
         self.addCleanup(os.remove, fh.name)
         problems = " ".join(settings(ado_project="", alm_id_field="", cookie_file=fh.name).problems(True, ""))
-        self.assertIn("ADO organisation URL and project", problems)
+        self.assertIn("Azure DevOps organisation URL and project", problems)
         self.assertIn("ALM ID field", problems)
         self.assertIn("personal access token", problems)
 
@@ -287,92 +262,42 @@ class TheRealCredentialManager(unittest.TestCase):
 # ----- the tab itself ------------------------------------------------------------------------------------------------
 @unittest.skipUnless(HAVE_TK, "needs tkinter and a screen")
 class TheTab(unittest.TestCase):
+    """Since Dec 3 the connection details and the token are on the Connections tab (tested in test_connections.py);
+    this tab reads the saved ones from there."""
+
     def setUp(self):
-        from converter_ui import settings_store
         from converter_ui.app import App
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        settings_store.SETTINGS_FILE = os.path.join(self.tmp.name, "gui_settings.json")
-        defect_settings.SETTINGS_FILE = os.path.join(self.tmp.name, "defect_settings.json")
-        without_ado_pat(self)
-        self.store = self.use_store(FakeStore())
+        self.store = isolate_window(self, self.tmp.name)
         self.app = App()
         self.addCleanup(self.app.destroy)
         self.app.withdraw()
         self.tab = self.app.defects
 
-    def use_store(self, store):
-        from converter_ui import defects_tab
-        real = defects_tab.STORE
-        defects_tab.STORE = store
-        self.addCleanup(setattr, defects_tab, "STORE", real)
-        return store
-
-    def reopen(self, store):
-        """A fresh window over the given store, as if the tool had been closed and opened again."""
-        from converter_ui.app import App
-        self.use_store(store)
-        app = App()
-        self.addCleanup(app.destroy)
-        app.withdraw()
-        return app.defects
-
-    def test_a_kept_token_is_filled_in_and_the_box_is_ticked(self):
-        tab = self.reopen(FakeStore("kept-token"))
-        self.assertEqual(tab.token.get(), "kept-token")
-        self.assertTrue(tab.vars["remember_sign_in"].get())
-        self.assertIn("Windows Credential Manager", tab.token_note.get())
-
-    def test_ticking_keeps_the_token_and_unticking_removes_it(self):
-        self.tab.token.set("pasted-once")
-        self.tab.vars["remember_sign_in"].set(True)
-        self.tab._remember_changed()
-        self.assertEqual(self.store.token, "pasted-once")
-        self.assertIn("Windows Credential Manager", self.tab.token_note.get())
-        self.tab.vars["remember_sign_in"].set(False)
-        self.tab._remember_changed()
-        self.assertIsNone(self.store.token)
-        self.assertIn("not kept anywhere", self.tab.token_note.get())
-
-    def test_a_token_changed_after_ticking_is_kept_on_the_next_save(self):
-        self.tab.token.set("first")
-        self.tab.vars["remember_sign_in"].set(True)
-        self.tab._remember_changed()
-        self.tab.token.set("regenerated")
-        self.tab.save()
-        self.assertEqual(self.store.token, "regenerated")
-
-    def test_ticking_with_an_empty_box_keeps_nothing(self):
-        from converter_ui import defects_tab
-        with mock.patch.object(defects_tab, "messagebox") as box:
-            self.tab.vars["remember_sign_in"].set(True)
-            self.tab._remember_changed()
-        self.assertFalse(self.tab.vars["remember_sign_in"].get())
-        self.assertIsNone(self.store.token)
-        box.showinfo.assert_called_once()
-
-    def test_the_token_never_reaches_the_settings_file_even_when_remembered(self):
-        self.tab.token.set("secret-value-789")
-        self.tab.vars["remember_sign_in"].set(True)
-        self.tab._remember_changed()
-        self.tab.save()
-        with open(defect_settings.SETTINGS_FILE, encoding="utf-8") as fh:
-            text = fh.read()
-        self.assertNotIn("secret-value-789", text)
-        self.assertTrue(json.loads(text)["remember_sign_in"])
-
-    def test_without_a_credential_manager_the_box_cannot_be_ticked(self):
-        tab = self.reopen(FakeStore(available=False))
-        self.assertIn("disabled", tab.remember.state())
+    def connect(self, **values):
+        """Fill in the Connections tab and Save, as a person would."""
+        for name, value in values.items():
+            self.app.connections.vars[name].set(value)
+        self.app.connections.save()
 
     def test_the_two_buttons(self):
         self.assertEqual([b.cget("text") for b in self.tab.buttons],
                          ["Dry run (sends nothing)", "Create Bugs in Azure DevOps"])
 
-    def test_the_fixed_part_of_both_paths_follows_the_project_box(self):
-        self.tab.vars["ado_project"].set("Another Project")
+    def test_it_has_no_connection_boxes_of_its_own(self):
+        for name in defect_settings.CONNECTION_FIELDS:
+            self.assertNotIn(name, self.tab.vars)
+
+    def test_the_fixed_part_of_both_paths_follows_the_saved_project(self):
+        self.connect(ado_project="Another Project")
         self.app.update()
         self.assertEqual([r.cget("text") for r in self.tab.roots], ["Another Project \\", "Another Project \\"])
+
+    def test_a_run_uses_what_is_saved_not_what_is_half_typed(self):
+        self.connect(ado_project="Saved Project")
+        self.app.connections.vars["ado_project"].set("Typed But Not Saved")
+        self.assertEqual(self.tab.settings().ado_project, "Saved Project")
 
     def test_a_dry_run_through_the_real_tab(self):
         runs = Runs()
@@ -381,9 +306,9 @@ class TheTab(unittest.TestCase):
         cookie = os.path.join(self.tmp.name, "cookie.txt")
         with open(cookie, "w", encoding="utf-8") as fh:
             fh.write("QCSession=abc")
-        for name, value in dict(ado_url="https://dev.azure.com/demo", ado_project="Demo", alm_url="https://alm.example",
-                                alm_domain="D", alm_project="P", cookie_file=cookie, limit="10").items():
-            self.tab.vars[name].set(value)
+        self.connect(ado_url="https://dev.azure.com/demo", ado_project="Demo", alm_url="https://alm.example",
+                     alm_domain="D", alm_project="P", cookie_file=cookie)
+        self.tab.vars["limit"].set("10")
         self.tab.factories = dict(alm_factory=runs.alm_factory(), ado_factory=runs.ado_factory(),
                                   ledger_file=runs.ledger_file)
         self.tab.start(create=False)
@@ -398,9 +323,9 @@ class TheTab(unittest.TestCase):
         self.app.update()
         self.assertIn("ALM defect 501: would be created", self.tab.details.get("1.0", "end"))
         self.assertTrue(os.path.exists(defect_settings.SETTINGS_FILE))     # saved when the run started
-        with open(defect_settings.SETTINGS_FILE, encoding="utf-8") as fh:
-            self.assertNotIn(self.tab.token.get() or "pat-never-set", fh.read())
 
     def test_the_whole_window_still_fits_a_laptop(self):
         self.app.update()
         self.assertLessEqual(self.app.winfo_reqheight(), 853 - 110)
+
+

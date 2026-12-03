@@ -9,9 +9,13 @@ from . import settings_store, summaries
 from .file_list import FileList
 from .folder_bar import FolderBar
 from .paths import open_path
+from .connections_tab import TAB_TITLE as CONNECTIONS_TAB_TITLE, ConnectionsTab
 from .defects_tab import TAB_TITLE as DEFECTS_TAB_TITLE, DefectsTab
 from .results import DetailsBox, ResultsTable
 from .runner import ConversionRunner
+from .upload_dialog import UploadDialog
+
+UPLOAD_TEXT = "Upload to ADO..."
 
 
 class App(tk.Tk):
@@ -24,6 +28,7 @@ class App(tk.Tk):
         self.busy = False           # True while a conversion is running (buttons disabled, folder list frozen)
         self.rows = {}              # this run's results (ReportRows) by source file name
         self.last_report = None     # path of the report written by the last real run
+        self.upload_window = None   # the Upload to ADO window, while it is open
         self._build()
         self.refresh()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -39,14 +44,18 @@ class App(tk.Tk):
         return f"{max(width, 760)}x{max(height, 520)}"
 
     def _build(self):
-        """Two tabs: the test case converter, and the ALM defect converter."""
+        """Three tabs: the test case converter, the ALM defect converter, and the connections both of them use. The
+        Connections tab is made first, because the other two read from it, but it is shown last, like settings."""
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True, padx=4, pady=4)
+        self.connections = ConnectionsTab(self.tabs, on_change=self._connections_changed)
         page = ttk.Frame(self.tabs)
         self.tabs.add(page, text="Test Case Converter")
         self._build_test_case_page(page)
-        self.defects = DefectsTab(self.tabs)
+        self.defects = DefectsTab(self.tabs, self.connections)
         self.tabs.add(self.defects, text=DEFECTS_TAB_TITLE)
+        self.tabs.add(self.connections, text=CONNECTIONS_TAB_TITLE)
+        self._update_upload_button()
 
     def _build_test_case_page(self, page):
         """The panels, top to bottom. Pack order is not the same as the order on screen: the footer is packed first,
@@ -73,6 +82,11 @@ class App(tk.Tk):
             button = ttk.Button(bar, text=text, command=lambda d=dry_run: self.start(d))
             button.pack(side="left", padx=3)
             self.buttons.append(button)
+        # Its own button, apart from Convert: an upload sends a workbook somebody has reviewed, not a fresh conversion.
+        self.upload_button = ttk.Button(bar, text=UPLOAD_TEXT, command=self.open_upload)
+        self.upload_button.pack(side="left", padx=(12, 3))
+        # a disabled button ignores its command but not a click binding, so a click can still say what is missing
+        self.upload_button.bind("<ButtonRelease-1>", self._upload_click_while_disabled)
         self.progress = ttk.Progressbar(bar, length=200)
         self.progress.pack(side="left", padx=10)
         self.status = ttk.Label(bar, text="Ready.")
@@ -104,9 +118,53 @@ class App(tk.Tk):
         settings_store.save(self.folders.source.get(), self.folders.imports.get(), self.folders.reports.get(),
                             self.folders.area.get(), self.folders.iteration.get())
 
+    # ----- the upload -----
+    def _connections_changed(self):
+        self._update_upload_button()
+        self.defects.show_roots()
+
+    def _update_upload_button(self):
+        """Usable only with a token (saved on the Connections tab, or ADO_PAT); whether the token may use Test Plans is
+        checked when the Upload window opens."""
+        ready = bool(self.connections.active_token()) and not self.busy
+        self.upload_button.state(["!disabled"] if ready else ["disabled"])
+
+    def _upload_click_while_disabled(self, _event):
+        if self.upload_button.instate(["disabled"]) and not self.busy:
+            messagebox.showinfo("Upload needs a token",
+                                "Uploading needs an Azure DevOps personal access token with Work Items and Test "
+                                "Management (Read & write). Paste it on the Connections tab and click Save.")
+
+    def open_upload(self):
+        if self.upload_window is not None and self.upload_window.winfo_exists():
+            self.upload_window.lift()
+            return
+        if not self.connections.ask_to_save("uploading"):
+            return
+        connection, token = self.connections.committed()
+        problems = connection.ado_problems(token)
+        if problems:
+            messagebox.showinfo("Not ready yet", "\n\n".join(problems))
+            return
+        row = self.selected_row()
+        preselect = row.import_file if row and row.built else None
+        self.upload_window = UploadDialog(self, self.folders.imports.get(), connection, token, preselect=preselect)
+
     def on_close(self):
         if self.busy and not messagebox.askyesno("Still working", "A conversion is running. Close anyway?"):
             return
+        if self.upload_window is not None and self.upload_window.winfo_exists() and self.upload_window.runner.busy \
+                and not messagebox.askyesno("Still working", "An upload is running. Closing stops it part-way; test cases "
+                                                             "already made stay, and uploading again skips them. Close "
+                                                             "anyway?"):
+            return
+        if self.connections.dirty():
+            answer = messagebox.askyesnocancel("Unsaved connection changes",
+                                               "Save the changes on the Connections tab before closing?")
+            if answer is None:
+                return
+            if answer and not self.connections.save():
+                return
         if self.defects.busy and not messagebox.askyesno(
                 "Still working", "A defect migration is running. Closing stops it part-way; defects already done are "
                                  "in the ledger, so running again carries on from there. Close anyway?"):
@@ -135,7 +193,7 @@ class App(tk.Tk):
         iteration_path = self.folders.full_iteration_path()
         self.save_settings()
         self.busy = True
-        for button in self.buttons:
+        for button in self.buttons + [self.upload_button]:
             button.state(["disabled"])
         self.results.clear()
         self.rows = {}
@@ -166,6 +224,7 @@ class App(tk.Tk):
         self.busy = False
         for button in self.buttons:
             button.state(["!disabled"])
+        self._update_upload_button()
         self.refresh()
 
     def _finish(self, rows, report_path, dry_run):

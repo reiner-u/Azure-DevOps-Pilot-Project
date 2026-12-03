@@ -46,16 +46,11 @@ class WindowSize(unittest.TestCase):
     laid out at all and nobody knew they existed."""
 
     def setUp(self):
-        from converter_ui import settings_store
         from converter_ui.app import App
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        settings_store.SETTINGS_FILE = os.path.join(self._tmp.name, "gui_settings.json")
-        from converter_ui import defect_settings, defects_tab
-        from test_defect_tab import FakeStore
-        defect_settings.SETTINGS_FILE = os.path.join(self._tmp.name, "defect_settings.json")
-        real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
-        self.addCleanup(setattr, defects_tab, "STORE", real_store)
+        from gui_fixtures import isolate_window
+        isolate_window(self, self._tmp.name)
         self.app = App()
         self.addCleanup(self.app.destroy)
         self.app.withdraw()
@@ -115,14 +110,10 @@ class IterationBox(unittest.TestCase):
         return app
 
     def setUp(self):
-        from converter_ui import defect_settings, defects_tab, settings_store
-        from test_defect_tab import FakeStore
+        from gui_fixtures import isolate_window
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        settings_store.SETTINGS_FILE = os.path.join(self._tmp.name, "gui_settings.json")
-        defect_settings.SETTINGS_FILE = os.path.join(self._tmp.name, "defect_settings.json")
-        real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
-        self.addCleanup(setattr, defects_tab, "STORE", real_store)
+        isolate_window(self, self._tmp.name)
 
     def test_it_is_remembered_between_runs(self):
         app = self.open_app()
@@ -140,19 +131,14 @@ class IterationBox(unittest.TestCase):
 @unittest.skipUnless(HAVE_TK, "needs tkinter and a screen")
 class HiddenWindow(unittest.TestCase):
     def test_dry_run_through_the_real_window(self):
-        from converter_ui import settings_store
         from converter_ui.app import App
         with tempfile.TemporaryDirectory() as tmp:
             source, imports, reports = (os.path.join(tmp, n) for n in ("To Convert", "Converted to ADO", "reports"))
             for folder in (source, imports, reports):
                 os.makedirs(folder)
             fixtures.simple_document(os.path.join(source, "Login tests.xlsx"), fixtures.case(1, exp=None))
-            settings_store.SETTINGS_FILE = os.path.join(tmp, "gui_settings.json")      # do not touch the real settings
-            from converter_ui import defect_settings, defects_tab
-            from test_defect_tab import FakeStore
-            defect_settings.SETTINGS_FILE = os.path.join(tmp, "defect_settings.json")
-            real_store, defects_tab.STORE = defects_tab.STORE, FakeStore()
-            self.addCleanup(setattr, defects_tab, "STORE", real_store)
+            from gui_fixtures import isolate_window
+            isolate_window(self, tmp)                     # do not touch the real settings or Credential Manager
             app = App()
             self.addCleanup(app.destroy)
             app.withdraw()
@@ -163,7 +149,9 @@ class HiddenWindow(unittest.TestCase):
             self.assertEqual([b.cget("text") for b in app.buttons],
                              ["Check Conversion Compatibility", "Convert selected"])
             self.assertEqual([app.tabs.tab(t, "text") for t in app.tabs.tabs()],
-                             ["Test Case Converter", "ALM Defect Converter"])
+                             ["Test Case Converter", "ALM Defect Converter", "Connections"])
+            self.assertEqual(app.upload_button.cget("text"), "Upload to ADO...")
+            self.assertTrue(app.upload_button.instate(["disabled"]))           # no token saved in this test
             self.assertEqual([b.cget("text") for b in app.defects.buttons],
                              ["Dry run (sends nothing)", "Create Bugs in Azure DevOps"])
             self.assertEqual(app.files.names(), ["Login tests.xlsx"])
