@@ -18,6 +18,7 @@ scripts/*
 !scripts/alm_check.py
 !scripts/alm_config.example.json
 !scripts/migrate_defects.py
+!scripts/upload_test_cases.py
 !scripts/ado_config.example.json
 !scripts/converter_gui.py
 !scripts/local_config.example.json
@@ -34,6 +35,10 @@ scripts/converter_ui/*
 !scripts/defects/
 scripts/defects/*
 !scripts/defects/*.py
+
+!scripts/uploader/
+scripts/uploader/*
+!scripts/uploader/*.py
 
 !tests/
 tests/*
