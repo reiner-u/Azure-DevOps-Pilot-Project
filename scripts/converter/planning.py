@@ -11,6 +11,7 @@ automated and some not is split once more, into a Manual and an Automated sheet,
 import re
 from dataclasses import dataclass, field
 
+from . import settings
 from .headers import FIELD_NAMES, column_has_content, find_header, fix_swapped_type_author
 from .text import slug
 from .variants import Variant
@@ -79,7 +80,8 @@ def _plan_language_sheets(language_sheets, found, notes):
             notes.append(f"sheet {language} not found")
             continue
         ws, header = match
-        variants.append(Variant(name=import_name, tag=language, ws=ws, header=header, src_sheet=language, prefix=language))
+        variants.append(Variant(name=import_name, tag=language, ws=ws, header=header, src_sheet=language, prefix=language,
+                                language=settings.LANGUAGE_TAGS[language]))
     for ws, _header in found:
         if ws.title not in dict(LANGUAGE_SHEETS):
             notes.append(f"sheet {ws.title!r} looks like a test sheet but was not used (this workbook has EN/FR sheets)")
@@ -122,12 +124,12 @@ def _plan_sheets(found, notes):
         prefix = (slug(title, 16) + "_") if several else ""
         variants.append(Variant(
             name=en_name, tag=f"{title} (EN)", ws=ws, header=header, src_sheet=title, prefix=prefix + "EN",
-            skip_cols=(french_col,),
+            skip_cols=(french_col,), language=settings.LANGUAGE_TAGS["EN"],
             variant_note="Expected result language: English (the source has English and French expected results; "
                          "this is the English case)"))
         variants.append(Variant(
             name=fr_name, tag=f"{title} (FR)", ws=ws, header=header, src_sheet=title, prefix=prefix + "FR",
-            exp_key="exp_fr", skip_cols=(header.cols["exp"],), first=False,
+            exp_key="exp_fr", skip_cols=(header.cols["exp"],), first=False, language=settings.LANGUAGE_TAGS["FR"],
             variant_note="Expected result language: French (same steps as the English case; the source has no French steps)"))
     return variants, bilingual
 

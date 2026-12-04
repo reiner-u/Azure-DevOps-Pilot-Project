@@ -72,6 +72,11 @@ class Run:
         return ("" if self.create else "Dry run: ") + ", ".join(parts) + "."
 
 
+def sheet_tags(case):
+    """The tags the sheet gives a case (its Tags column, e.g. its language), as a list."""
+    return [t.strip() for t in str(case.values.get("Tags") or "").split(";") if t.strip()]
+
+
 def html_value(text):
     """A workbook cell for an HTML field. The converter writes these already escaped with <br/> plus a newline (for
     Excel); a cell somebody typed into by hand may have bare line breaks. Either way each line break becomes one <br/>."""
@@ -196,17 +201,18 @@ class Uploader:
         document = []
         for header, (reference, is_html) in mapping.items():
             value = case.values.get(header)
-            if value in (None, ""):
+            if value in (None, "") or reference == "System.Tags":          # tags are merged below
                 continue
             document.append(ado.add(f"/fields/{reference}", html_value(value) if is_html else str(value)))
         if "Assigned To" not in case.values:
             document.append(ado.add("/fields/System.AssignedTo", ""))     # else Azure DevOps assigns it to the uploader
         document.append(ado.add("/fields/Microsoft.VSTS.TCM.Steps", steps_xml.build(case.steps)))
+        tags = [UPLOAD_TAG] + sheet_tags(case)
         if self.key_field:
             document.append(ado.add(f"/fields/{self.key_field}", case.key))
-            document.append(ado.add("/fields/System.Tags", UPLOAD_TAG))
         else:
-            document.append(ado.add("/fields/System.Tags", f"{UPLOAD_TAG}; {case.tag}"))
+            tags.append(case.tag)
+        document.append(ado.add("/fields/System.Tags", "; ".join(tags)))
         for picture in case.pictures:
             with open(picture.path, "rb") as fh:
                 url = self.session.upload_attachment(os.path.basename(picture.path), fh.read())
@@ -225,6 +231,12 @@ class Uploader:
         for header, (reference, is_html) in mapping.items():
             wanted = case.values.get(header)
             if wanted in (None, ""):
+                continue
+            if reference == "System.Tags":
+                have = {t.strip().lower() for t in (fields.get(reference) or "").split(";")}
+                missing = [t for t in sheet_tags(case) if t.lower() not in have]
+                if missing:
+                    found.append(f"Tags: {', '.join(missing)} did not read back")
                 continue
             got = fields.get(reference)
             if isinstance(got, dict):                       # an identity comes back as an object

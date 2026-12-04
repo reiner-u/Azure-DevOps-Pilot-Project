@@ -116,7 +116,7 @@ def convert(src, out, feature, label_from=None, dry_run=False, area=None, iterat
     write_read_me(workbook, feature, os.path.basename(src), variants, plan.legacy, plan.bilingual, has_pictures,
                   area, settings.STATE, column_header(variants), iteration)
     for variant in variants:
-        write_sheet(workbook, variant.name, variant.cases, area, settings.STATE, iteration)
+        write_sheet(workbook, variant.name, variant.cases, area, settings.STATE, iteration, variant.language or "")
     label_data = label_bytes(label_from, src)
     save_workbook(workbook, out, label_data)
     info.label = bool(label_data)

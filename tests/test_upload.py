@@ -323,6 +323,25 @@ class TheUploadKeyField(UploadCase):
         self.assertIn("no 'Upload Key' field", " ".join(run.notes))
 
 
+class LanguageTagsOnUpload(UploadCase):
+    def test_the_language_tag_goes_with_the_upload_tag_and_reads_back(self):
+        headers = list(fixtures.HEADERS)
+        headers[5] = "Expected Result (EN)"
+        headers.append("Expected Result (FR)")
+        source = fixtures.write_workbook(self.path("src.xlsx"), {"Cases": [headers, fixtures.case(1) + ["La page"]]})
+        out = self.path("Doc_AzureDevOps_Import_V1.xlsx")
+        convert(source, out, "Demo feature", area=AREA)
+        up = self.uploader(FakeAdo(key_field=True))
+        run = up.run(out, "FR Import", 1, 10, create=True)
+        item = self.fake.items[run.results[0].work_item_id]
+        self.assertEqual(item["fields"]["System.Tags"], "tc-upload; French")
+        self.assertEqual(run.results[0].mismatches, [])
+        item["fields"]["System.Tags"] = "tc-upload"                      # as if the tag had been lost
+        case = workbook.read_sheet(out, "FR Import")[0]
+        mapping, _ = up.field_map([case])
+        self.assertIn("Tags: French did not read back", up.compare(case, mapping, item))
+
+
 class EverySheet(UploadCase):
     def test_a_suite_per_sheet_is_found_or_made(self):
         up = self.uploader()

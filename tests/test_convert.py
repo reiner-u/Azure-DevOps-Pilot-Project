@@ -302,6 +302,55 @@ class Languages(ConvertCase):
         self.assertTrue(any("French expected-result column is empty" in n for n in info.notes))
 
 
+class LanguageTags(ConvertCase):
+    """Dec 4: a requirement has one suite, so English and French cases share it and are told apart by a tag (Vandhana's
+    names, English and French). Only bilingual documents get the Tags column."""
+
+    def bilingual(self, *cases, auto_values=None):
+        headers = list(fixtures.HEADERS)
+        headers[5] = "Expected Result (EN)"
+        headers.append("Expected Result (FR)")
+        rows = [headers] + [list(c) + [f"Résultat {i}"] for i, c in enumerate(cases or [fixtures.case(1)], 1)]
+        return fixtures.write_workbook(self.path("src.xlsx"), {"Cases": rows})
+
+    @staticmethod
+    def column(ws, name):
+        return [c.value for c in ws[1]].index(name)
+
+    def test_each_case_is_tagged_with_its_language(self):
+        _info, wb = self.build(self.bilingual(fixtures.case(1), fixtures.case(2)))
+        for sheet, language in (("EN Import", "English"), ("FR Import", "French")):
+            col = self.column(wb[sheet], "Tags")
+            self.assertEqual([r[col] for r in self.title_rows(wb[sheet])], [language, language])
+            self.assertTrue(all(r[col] is None for r in self.step_rows(wb[sheet])))
+
+    def test_the_older_en_and_fr_sheets_are_tagged_too(self):
+        sheets = {"EN": [fixtures.HEADERS, fixtures.case(1)], "FR": [fixtures.HEADERS, fixtures.case(1, exp="La page")]}
+        _info, wb = self.build(fixtures.write_workbook(self.path("src.xlsx"), sheets))
+        self.assertEqual(self.title_rows(wb["FR Import"])[0][self.column(wb["FR Import"], "Tags")], "French")
+
+    def test_a_one_language_document_has_no_tags_column(self):
+        _info, wb = self.build(fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1)))
+        self.assertNotIn("Tags", [c.value for c in wb["Import"][1]])
+
+    def test_the_manual_and_automated_sheets_keep_the_language(self):
+        _info, wb = self.build(self.bilingual(fixtures.case(1, auto="No"), fixtures.case(2, auto="Yes")))
+        self.assertEqual(wb.sheetnames, ["Read Me", "EN Manual", "EN Automated", "FR Manual", "FR Automated"])
+        for sheet in wb.sheetnames[1:]:
+            want = "English" if sheet.startswith("EN") else "French"
+            self.assertEqual(self.title_rows(wb[sheet])[0][self.column(wb[sheet], "Tags")], want, sheet)
+
+    def test_tags_sit_before_the_iteration_path(self):
+        _info, wb = self.build(self.bilingual(), iteration="Demo Project\\Sprint 1")
+        headers = [c.value for c in wb["EN Import"][1]]
+        self.assertEqual(headers[-2:], ["Tags", "Iteration Path"])
+
+    def test_the_read_me_says_how_to_import_them(self):
+        _info, wb = self.build(self.bilingual())
+        notes = {row[0]: row[1] for row in wb["Read Me"].iter_rows(values_only=True)}
+        self.assertIn("import the English sheet first", notes["Language tags"])
+
+
 class Pictures(ConvertCase):
     def test_a_picture_in_the_expected_result_cell_is_saved_and_named(self):
         source = fixtures.simple_document(self.path("src.xlsx"), fixtures.case(1, exp=None), fixtures.case(2))

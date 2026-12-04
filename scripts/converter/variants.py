@@ -19,4 +19,5 @@ class Variant:
     skip_cols: tuple = ()              # the other language's expected-result column (not an "extra" column, not a picture)
     first: bool = True                 # False for the second variant read from the same sheet (its notes would repeat)
     variant_note: Optional[str] = None  # a line added to each Description, e.g. the expected result language
+    language: Optional[str] = None     # "English" / "French" when the document has both: each case's tag (settings.LANGUAGE_TAGS)
     cases: list = field(default_factory=list)      # the Case records, filled in by read_cases

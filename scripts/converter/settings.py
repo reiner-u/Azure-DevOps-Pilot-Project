@@ -63,5 +63,11 @@ PRECONDITION_FIELD = "Pre Condition"
 # import matches field NAMES, so a column headed "Pre Requisite" was auto-mapped to Revised Date. Use the label only in
 # text people read in ADO, never as a column header.
 PRECONDITION_LABEL = "Pre Requisite"
+
+# Dec 4, 2026 (Vandhana): a requirement can have only one requirement-based suite, so the English and the French test
+# cases of a bilingual document go into the same suite and are told apart by a tag. The tag names are hers. Documents
+# with one language get no tag. The tags go in a "Tags" column, which the import and the upload both fill.
+LANGUAGE_TAGS = {"EN": "English", "FR": "French"}
+TAGS_HEADER = "Tags"
 AUTOMATED_FIELD = "Automated"                       # Yes / No, defaults to No in ADO
 AUTOMATION_COMMENT_FIELD = "Automation Comment"     # free text

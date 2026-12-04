@@ -23,7 +23,7 @@ TITLE_ROW_TYPE = "Test Case"
 NOT_A_FIELD = {"ID", "Work Item Type", "Test Step", "Step Action", "Step Expected", "State"}
 # State is left to Azure DevOps: a new test case always starts in its first state (Design), whatever a sheet says.
 SYSTEM_FIELDS = {"Title": "System.Title", "Area Path": "System.AreaPath", "Iteration Path": "System.IterationPath",
-                 "Description": "System.Description", "Assigned To": "System.AssignedTo"}
+                 "Description": "System.Description", "Assigned To": "System.AssignedTo", "Tags": "System.Tags"}
 EXPECTED_PICTURES = re.compile(r"^Expected result images?: (.+?) \(the source has", re.MULTILINE)
 OTHER_PICTURE = re.compile(r"^Picture in the (.+?) cell: (.+?) \(images cannot be imported", re.MULTILINE)
 SCENARIO_ID = re.compile(r"^Source scenario ID: (.*)$", re.MULTILINE)

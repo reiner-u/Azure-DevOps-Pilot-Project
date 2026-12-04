@@ -29,18 +29,20 @@ TITLE_WIDTH, DESCRIPTION_WIDTH, ACTION_WIDTH, EXPECTED_WIDTH, PRECONDITION_WIDTH
 
 
 ITERATION_HEADER, ITERATION_WIDTH = "Iteration Path", 48
+TAGS_WIDTH = 14
 
 
-def headers(iteration=False):
-    """The import sheet's header row. The project's own fields only when pre-conditions go to their field; Iteration
-    Path only when the run sets one, so a run without it writes exactly what it always did."""
+def headers(iteration=False, tags=False):
+    """The import sheet's header row. The project's own fields only when pre-conditions go to their field; Tags only on
+    the sheets of a bilingual document (each case's language); Iteration Path only when the run sets one. So a run
+    without them writes exactly what it always did."""
     return (BASE_HEADERS + (FIELD_HEADERS if settings.PRECONDITIONS_IN_FIELD else [])
-            + ([ITERATION_HEADER] if iteration else []))
+            + ([settings.TAGS_HEADER] if tags else []) + ([ITERATION_HEADER] if iteration else []))
 
 
-def widths(iteration=False):
+def widths(iteration=False, tags=False):
     return (BASE_WIDTHS + (FIELD_WIDTHS if settings.PRECONDITIONS_IN_FIELD else [])
-            + ([ITERATION_WIDTH] if iteration else []))
+            + ([TAGS_WIDTH] if tags else []) + ([ITERATION_WIDTH] if iteration else []))
 
 
 HEADERS = headers()          # kept for anything that reads the module's header list directly
@@ -114,18 +116,20 @@ def estimate_row_height(texts_and_widths):
     return min(409, 15 * lines + 4)
 
 
-def write_sheet(workbook, name, cases, area_path, state, iteration_path=""):
-    """Add one import sheet with all the cases (title row, then step rows)."""
+def write_sheet(workbook, name, cases, area_path, state, iteration_path="", tags=""):
+    """Add one import sheet with all the cases (title row, then step rows). `tags`: the tag every case gets (its
+    language, for a bilingual document), or "" for none."""
     ws = workbook.create_sheet(name)
-    ws.append(headers(bool(iteration_path)))
-    for index, width in enumerate(widths(bool(iteration_path)), 1):
+    ws.append(headers(bool(iteration_path), bool(tags)))
+    for index, width in enumerate(widths(bool(iteration_path), bool(tags)), 1):
         ws.column_dimensions[get_column_letter(index)].width = width
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F3864")
         cell.alignment = Alignment(vertical="center", wrap_text=True)
-    blank_fields = [None] * ((len(FIELD_HEADERS) if settings.PRECONDITIONS_IN_FIELD else 0) + bool(iteration_path))
-    iteration = [iteration_path] if iteration_path else []
+    blank_fields = [None] * ((len(FIELD_HEADERS) if settings.PRECONDITIONS_IN_FIELD else 0) + bool(tags)
+                             + bool(iteration_path))
+    iteration = ([tags] if tags else []) + ([iteration_path] if iteration_path else [])
     for case in cases:
         text = description(case)
         # all three free-text fields are HTML in ADO (Automation Comment's type was read from ADO on Dec 3)
@@ -177,8 +181,8 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
     if legacy:
         purpose = f"Prepared from the EN and FR worksheets in {source_name}."
         import_text = f"Import {sheet_names} separately in Azure DevOps. " + summary
-        important = ("Import only the language sheet you want in the selected suite. Importing both creates EN and FR test "
-                     "cases. Delete earlier imports of the same file first to avoid duplicates.")
+        important = ("Import the English sheet and then the French sheet into the same suite: each test case is tagged "
+                     "English or French. Delete earlier imports of the same file first to avoid duplicates.")
     else:
         sheets = sorted({v.src_sheet for v in variants})
         purpose = f"Prepared from the worksheet(s) {', '.join(repr(s) for s in sheets)} in {source_name}."
@@ -224,6 +228,10 @@ def write_read_me(workbook, feature, source_name, variants, legacy, bilingual, h
         rows.append(("English / French", "The source has one set of steps with the expected result in English and in French. The "
                                          "EN sheet(s) carry the English expected result and the FR sheet(s) the French one. The "
                                          "steps are the same in both because the source has no French steps."))
+    if any(v.language for v in variants):
+        rows.append(("Language tags", "A requirement has one suite, so the English and the French test cases go into the same "
+                                      "suite: import the English sheet first, then the French one. Each test case is tagged "
+                                      "English or French in the Tags column so they can be told apart and filtered."))
     if automation_column:
         rows.append(("Manual / automated", f"The source marks each case automated or not in its '{automation_column}' column, so "
                                            f"the cases are split into a Manual and an Automated sheet. Cases left blank or "
