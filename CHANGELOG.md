@@ -3,6 +3,9 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.04
+- English and French test cases are tagged. A requirement can have only one requirement-based suite, so the English and French test cases of a bilingual document go into the same suite, and nothing told them apart (their titles are identical). Each test case on an EN sheet is now tagged "English" and on an FR sheet "French", in a Tags column that the Excel import and Upload to ADO both fill; the upload keeps its own tc-upload tag alongside and checks the language tag on read-back. The tag names are Vandhana's. Import or upload the English sheet first, then the French one, into the same suite. Documents with one language get no tag and come out exactly as before; the Manual/Automated split is unchanged and keeps the language. Checked on 37 documents: apart from the new column and the Read Me, every cell is as before.
+
 ## 2026.12.03.1
 - Uploaded test cases no longer each need a tag of their own. The key the upload recognises a test case by (a fingerprint of its document, sheet, scenario ID and title) goes in a Test Case field called "Upload Key" when the project has one, and only the shared "tc-upload" tag is added. One unique tag per test case would have filled the project's tag list, which everyone sees. Until the field exists the tool carries on as in 2026.12.03 and says so after each check; test cases tagged that way are still recognised once the field is added, so nothing is uploaded twice during the switch.
 
