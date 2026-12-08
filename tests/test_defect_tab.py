@@ -240,10 +240,11 @@ class FindingTheToken(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "Windows Credential Manager only exists on Windows")
 class TheRealCredentialManager(unittest.TestCase):
     """The one test that touches the real store, under its own name, and removes what it wrote."""
-    TARGET = "ADO Test Converter/unit test entry (safe to delete)"
+    TARGET = "ADO Migration Tool/unit test entry (safe to delete)"
+    OLD = "ADO Test Converter/unit test entry (safe to delete)"
 
     def setUp(self):
-        self.addCleanup(credential_store.forget, self.TARGET)
+        self.addCleanup(credential_store.forget, self.TARGET, (self.OLD,))
 
     def test_kept_read_back_and_removed(self):
         credential_store.save("  not-a-real-token-123  ", self.TARGET)
@@ -253,6 +254,25 @@ class TheRealCredentialManager(unittest.TestCase):
         self.assertTrue(credential_store.forget(self.TARGET))
         self.assertIsNone(credential_store.load(self.TARGET))
         self.assertFalse(credential_store.forget(self.TARGET))
+
+    def test_a_token_under_the_old_name_is_moved_to_the_new_one(self):
+        """The tool was renamed on Dec 8, 2026; a token saved by an older version must not be lost."""
+        credential_store.save("kept-by-old-version", self.OLD)
+        self.assertEqual(credential_store.load(self.TARGET, (self.OLD,)), "kept-by-old-version")
+        self.assertEqual(credential_store.load(self.TARGET, ()), "kept-by-old-version")     # now under the new name
+        self.assertIsNone(credential_store.load(self.OLD, ()))                              # and gone from the old one
+
+    def test_the_new_name_wins_over_the_old_one(self):
+        credential_store.save("new", self.TARGET)
+        credential_store.save("old", self.OLD)
+        self.assertEqual(credential_store.load(self.TARGET, (self.OLD,)), "new")
+
+    def test_forget_removes_both_names(self):
+        credential_store.save("new", self.TARGET)
+        credential_store.save("old", self.OLD)
+        self.assertTrue(credential_store.forget(self.TARGET, (self.OLD,)))
+        self.assertIsNone(credential_store.load(self.OLD, ()))
+        self.assertIsNone(credential_store.load(self.TARGET, ()))
 
     def test_an_empty_token_is_refused(self):
         with self.assertRaises(credential_store.CredentialStoreError):

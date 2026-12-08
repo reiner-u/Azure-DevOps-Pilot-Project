@@ -12,7 +12,10 @@ not Windows, nothing is saved and load() always answers None.
 import ctypes
 import sys
 
-TARGET = "ADO Test Converter/Azure DevOps personal access token"    # the name it is listed under in Credential Manager
+TARGET = "ADO Migration Tool/Azure DevOps personal access token"    # the name it is listed under in Credential Manager
+# Where earlier versions kept it (the tool was called ADO Test Converter until Dec 8, 2026). A token found there is
+# moved to TARGET the first time it is read, so renaming the tool does not make anyone paste their token again.
+LEGACY_TARGETS = ("ADO Test Converter/Azure DevOps personal access token",)
 
 _CRED_TYPE_GENERIC = 1
 _CRED_PERSIST_LOCAL_MACHINE = 2       # this user, this computer, across sign-ins; never copied to other machines
@@ -68,10 +71,14 @@ def save(token, target=TARGET):
         raise CredentialStoreError(f"Windows Credential Manager refused it (error {ctypes.get_last_error()})")
 
 
-def load(target=TARGET):
-    """The kept token, or None when there is none (or this is not Windows)."""
-    if not available():
-        return None
+def _legacy(target, legacy):
+    """The older names to look under: LEGACY_TARGETS for the tool's own entry, none for any other name."""
+    if legacy is not None:
+        return tuple(legacy)
+    return LEGACY_TARGETS if target == TARGET else ()
+
+
+def _load_one(target):
     pointer = ctypes.POINTER(_CREDENTIAL)()
     if not _read(target, _CRED_TYPE_GENERIC, 0, ctypes.byref(pointer)):
         return None
@@ -82,6 +89,31 @@ def load(target=TARGET):
         _free(pointer)
 
 
-def forget(target=TARGET):
-    """Remove the kept token. True if there was one."""
-    return bool(available() and _delete(target, _CRED_TYPE_GENERIC, 0))
+def load(target=TARGET, legacy=None):
+    """The kept token, or None when there is none (or this is not Windows).
+
+    If there is none under target but there is one under an older name, it is moved to target (and the old entry
+    removed) so the next read finds it in the right place. If Windows refuses the move, the old one is still used."""
+    if not available():
+        return None
+    token = _load_one(target)
+    if token:
+        return token
+    for old in _legacy(target, legacy):
+        token = _load_one(old)
+        if token:
+            try:
+                save(token, target)
+                _delete(old, _CRED_TYPE_GENERIC, 0)
+            except CredentialStoreError:
+                pass
+            return token
+    return None
+
+
+def forget(target=TARGET, legacy=None):
+    """Remove the kept token, under its current name and any older one. True if there was one."""
+    if not available():
+        return False
+    removed = [bool(_delete(name, _CRED_TYPE_GENERIC, 0)) for name in (target,) + _legacy(target, legacy)]
+    return any(removed)

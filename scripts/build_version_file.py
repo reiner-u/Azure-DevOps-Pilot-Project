@@ -14,8 +14,8 @@ import json
 import os
 import sys
 
-PRODUCT = "ADO Test Converter"
-EXE_NAME = "ADO_Test_Converter.exe"
+PRODUCT = "ADO Migration Tool"
+EXE_NAME = "ADO_Migration_Tool.exe"
 DEFAULT_COMPANY = "Internal QA Tooling"
 DESCRIPTION = "Converts Excel test case documents into Azure DevOps import workbooks"
 

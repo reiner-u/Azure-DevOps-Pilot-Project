@@ -1,6 +1,6 @@
-# Test document converter
+# ADO Migration Tool
 
-Converts Excel test-case documents (ALM / HPQC style exports) into Azure DevOps Test Plans import workbooks.
+Moves OSAP testing work into Azure DevOps. It converts Excel test-case documents (ALM / HPQC style exports) into Azure DevOps Test Plans import workbooks (and can upload them), and migrates ALM defects as Bugs.
 One source row becomes one test case; pre-conditions and execution steps become separate steps; the expected result goes on the last step.
 Source files are never modified.
 
@@ -14,7 +14,7 @@ Needs Python 3 and `openpyxl` (`pip install openpyxl`). The window also needs `t
 | Command line, everything in `To Convert/` | `convert_all.bat` (or `python scripts/build_import_from_source.py --all`) |
 | One file | `python scripts/build_import_from_source.py <source.xlsx> <output.xlsx> "<feature title>"` |
 | Tests | `run_tests.bat` |
-| Standalone exe | `build_exe.bat` (needs internet once; builds `ADO_Test_Converter.exe` in the project folder and a zip in `releases/`) |
+| Standalone exe | `build_exe.bat` (needs internet once; builds `ADO_Migration_Tool.exe` in the project folder and a zip in `releases/`) |
 
 Folders next to the scripts (and next to the exe): `To Convert/` (your documents), `Converted to ADO/` (results), `reports/` (one CSV per run). All three are git-ignored.
 

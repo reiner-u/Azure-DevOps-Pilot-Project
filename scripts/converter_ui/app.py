@@ -21,7 +21,7 @@ UPLOAD_TEXT = "Upload to ADO..."
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"Test document converter: Excel to Azure DevOps import files (v{settings.TOOL_VERSION})")
+        self.title(f"ADO Migration Tool: test cases and ALM defects to Azure DevOps (v{settings.TOOL_VERSION})")
         self.geometry(self._size_that_fits(1040, 800))
         self.minsize(760, 520)
         self.runner = ConversionRunner()
