@@ -3,6 +3,9 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.08
+- Renamed the tool to ADO Migration Tool (it was ADO Test Converter): it migrates ALM defects as well as test cases now, so "converter" undersold it. The exe is ADO_Migration_Tool.exe, the readme ADO_Migration_Tool_README.txt, the zips ADO_Migration_Tool_v....zip, and the window title says ADO Migration Tool. The Credential Manager entry for the Azure DevOps token is renamed too; a token saved by an older version is moved to the new name the first time it is read, so nobody has to paste theirs again. The settings files keep their names, so saved paths and connections carry over. The Test Case Converter and ALM Defect Converter tabs keep their names.
+
 ## 2026.12.04
 - English and French test cases are tagged. A requirement can have only one requirement-based suite, so the English and French test cases of a bilingual document go into the same suite, and nothing told them apart (their titles are identical). Each test case on an EN sheet is now tagged "English" and on an FR sheet "French", in a Tags column that the Excel import and Upload to ADO both fill; the upload keeps its own tc-upload tag alongside and checks the language tag on read-back. The tag names are Vandhana's. Import or upload the English sheet first, then the French one, into the same suite. Documents with one language get no tag and come out exactly as before; the Manual/Automated split is unchanged and keeps the language. Checked on 37 documents: apart from the new column and the Read Me, every cell is as before.
 
