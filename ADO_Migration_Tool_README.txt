@@ -140,3 +140,9 @@ FOLDERS (created next to the exe the first time it runs)
   Converted to ADO the ADO import workbooks and the attachments folder of pictures
   reports          one summary spreadsheet per run
 You can point the window at other folders with the Browse buttons; it remembers your choice.
+
+SOURCE CODE
+This zip holds only the finished program. The source code, its history and the notes for whoever maintains the
+tool (HANDOVER.md, README.md, CHANGELOG.md) are on GitHub:
+  https://github.com/reiner-u/Azure-DevOps-Pilot-Project
+Changing the tool and making a release are covered in the how-to 'How to Use Migration Tool - Code and Maintenance'.
