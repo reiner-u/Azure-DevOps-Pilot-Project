@@ -75,9 +75,12 @@ ALM REST API --(defects: alm.py -> mapping.py -> migrate.py -> ado.py)--> ADO Bu
   It is kept in Windows Credential Manager (`credential_store.py`), never in a file; an `ADO_PAT` environment variable
   overrides it. Tokens are personal: each user makes their own.
 * Until an ALM API key is issued, the tool borrows a signed-in browser session (the "cookie"), which lasts about an hour.
-  Copy the Cookie request header **of the `.../qcbin/rest/is-authenticated?login-form-required=y` request**. A cookie
-  copied from the normal ALM web page holds only the web client's session (`QCSession-<client>`), which the REST API
-  refuses with HTTP 401 even though you are signed in. `AlmSession.why_refused()` tells the two cases apart.
+  Open the project's own REST address with the login flag,
+  `.../qcbin/rest/domains/<domain>/projects/<project>/defects?page-size=1&login-form-required=y`, and copy the Cookie
+  request header **of that request**. Proven the hard way: a cookie from the normal ALM web page, and one from
+  `.../qcbin/rest/is-authenticated?login-form-required=y`, were both refused by the defects call (HTTP 401) while ALM
+  still knew who the user was. `AlmSession.why_refused()` tells "expired" apart from "wrong cookie" and prints the
+  address. If that address itself shows an authentication error in the browser, the account lacks access to the project.
 * The tool never logs a borrowed session out (that would sign the user out of their browser).
 
 **Windows and the exe**

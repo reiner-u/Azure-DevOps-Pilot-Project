@@ -207,9 +207,9 @@ def read_cookie_file(path):
     except FileNotFoundError:
         raise CookieFileError(
             f"No cookie file at {path}.\n"
-            "Sign in to ALM in the browser, open .../qcbin/rest/is-authenticated?login-form-required=y, reload it with "
-            "the developer tools open (F12, Network), copy the Cookie request header of that is-authenticated request "
-            "(not one from the ALM web page), and save it to that file.")
+            "Sign in to ALM in the browser, open .../qcbin/rest/domains/<domain>/projects/<project>/defects?page-size=1"
+            "&login-form-required=y, reload it with the developer tools open (F12, Network), copy the Cookie request "
+            "header of that defects request (not one from the ALM web page or another page), and save it to that file.")
     if header.lower().startswith("cookie:"):
         header = header[len("cookie:"):].strip()      # pasted with the header name: fine, drop it
     if "=" not in header:
@@ -220,12 +220,13 @@ def read_cookie_file(path):
 def rest_cookie_url(config):
     """The page to open in a signed-in browser to get a cookie the tool can use.
 
-    Found on Dec 11, 2026: a cookie copied from the ALM web page carries only the web client's session
-    (QCSession-<client>), which ALM's REST API refuses with HTTP 401 even though is-authenticated still answers with the
-    user's name. Opening a REST URL with ?login-form-required=y (ALM's own 401 message says to) makes the browser start
-    a REST session, a plain QCSession cookie: the cookie copied on Dec 15 from this request had one. What matters is
-    copying the Cookie header of this request, not of a request made by the ALM web page."""
-    return f"{config.base_url.rstrip('/')}/qcbin/rest/is-authenticated?login-form-required=y"
+    Dec 11, 2026: a cookie copied from the ALM web page was refused by the defects call (HTTP 401) while is-authenticated
+    still answered with the user's name. Dec 15: a cookie copied from is-authenticated?login-form-required=y was refused
+    in the same way, but opening the project's defects URL itself with ?login-form-required=y (what ALM's own 401 message
+    says to do: "append ?login-form-required=y to the url you tried to access") worked, and its cookie did too. So the
+    session has to be opened on the project's data, and the cookie copied from that request."""
+    return (f"{config.base_url.rstrip('/')}/qcbin/rest/domains/{urllib.parse.quote(config.domain)}/projects/"
+            f"{urllib.parse.quote(config.project)}/defects?page-size=1&login-form-required=y")
 
 
 class AlmSession:
@@ -382,11 +383,12 @@ class AlmSession:
         alive but is the ALM web page's, which the REST API does not accept; no name means it has expired."""
         user = self.is_authenticated()
         steps = ("While signed in to ALM in the browser, open\n" + rest_cookie_url(self.config) +
-                 "\nthen press F12, open the Network tab, reload (F5), click that is-authenticated request, and copy "
-                 "its Cookie request header (not one from the ALM web page) into the cookie file.")
+                 "\n(it should show one defect), then press F12, open the Network tab, reload (F5), click that defects "
+                 "request, and copy its Cookie request header into the cookie file.")
         if user:
-            return (f"ALM still knows who you are ({user}), but this cookie came from the ALM web page, and ALM's REST "
-                    f"API, which this tool uses, does not accept that session. {steps}")
+            return (f"ALM still knows who you are ({user}), but this cookie has no session for the project's data: it "
+                    f"was copied from the ALM web page or another page, not from the defects address below. {steps} If "
+                    f"that address itself shows an authentication error, ask for access to the ALM project.")
         return f"The ALM cookie has expired (they last about an hour). {steps}"
 
     def logout(self):

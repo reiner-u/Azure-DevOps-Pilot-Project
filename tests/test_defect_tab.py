@@ -199,8 +199,8 @@ class Runs(unittest.TestCase):
             return session.use_cookie_header("QCSession-d2Vi=x")
         messages = self.run_to_the_end(settings(), "", create=False, alm_factory=web_page_cookie)
         self.assertEqual(messages[-1][0], "stopped")
-        self.assertIn("came from the ALM web page", messages[-1][1])
-        self.assertIn("is-authenticated?login-form-required=y", messages[-1][1])
+        self.assertIn("no session for the project's data", messages[-1][1])
+        self.assertIn("defects?page-size=1&login-form-required=y", messages[-1][1])
 
     def test_texts_for_the_window(self):
         messages = self.run_to_the_end(settings(limit="1"), "pat", create=True)

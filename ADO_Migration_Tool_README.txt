@@ -1,5 +1,5 @@
 ADO MIGRATION TOOL  (OSAP test documents and ALM defects -> Azure DevOps)
-Version 2026.12.15
+Version 2026.12.15.1
 
 WHAT IT DOES
 Reads OSAP test case Excel documents (the ones kept on SharePoint) and builds an Excel import
@@ -110,15 +110,17 @@ Copies ALM defects into Azure DevOps as Bug work items, with their attachments, 
 
 GETTING THE ALM COOKIE (until an ALM API key is issued, this is how the tool signs in to ALM)
 1. Sign in to ALM in your browser as usual.
-2. In the same browser, open this address:
-     https://<ALM server>/qcbin/rest/is-authenticated?login-form-required=y
-   It should show your user name as text. This gives the browser the kind of ALM session the tool can use.
-3. Press F12, open the Network tab, press F5, and click the "is-authenticated?login-form-required=y" request.
-4. Under Request Headers, copy the value of Cookie, paste it into a text file (replacing anything there) and
-   save it. Choose that file as the Cookie file on the Connections tab. Copy it from this request only: a cookie
-   copied from the normal ALM web page is refused, even while you are signed in.
-5. "Test connection" should say "ALM: the cookie works". If it says the cookie came from the ALM web page,
-   repeat from step 2; if it says expired, repeat from step 1.
+2. In the same browser, open this address (with your ALM server, domain and project):
+     https://<ALM server>/qcbin/rest/domains/<domain>/projects/<project>/defects?page-size=1&login-form-required=y
+   It should show one defect as text. This opens the kind of ALM session the tool can use. If it shows an
+   authentication error instead, you do not have access to that ALM project yet: ask for it.
+3. Press F12, open the Network tab, tick "Disable cache", press F5, and click the "defects?page-size=1..." request.
+4. Under Request Headers, right-click Cookie and copy its value. Paste it into a text file (replacing anything
+   there) and save it as UTF-8. Choose that file as the Cookie file on the Connections tab. Copy it from this
+   request only: a cookie copied from the normal ALM web page, or from another ALM address, is refused even
+   while you are signed in.
+5. "Test connection" should say "ALM: the cookie works". If it says the cookie has no session for the project's
+   data, repeat from step 2; if it says expired, repeat from step 1.
 The cookie works like your ALM sign-in for about an hour: keep the file to yourself and clear it when done.
 
 CONNECTIONS TAB (where Azure DevOps and ALM are, and how the tool signs in to them)

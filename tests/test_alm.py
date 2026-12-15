@@ -281,9 +281,8 @@ class ARefusedCookie(unittest.TestCase):
             session.defect_count()
         why = session.why_refused()
         self.assertIn("still knows who you are (a.tester)", why)
-        self.assertIn("came from the ALM web page", why)
-        self.assertIn("https://alm.example/qcbin/rest/is-authenticated?login-form-required=y", why)
-        self.assertIn("not one from the ALM web page", why)
+        self.assertIn("no session for the project's data", why)
+        self.assertIn("https://alm.example/qcbin/rest/domains/D/projects/P/defects?page-size=1&login-form-required=y", why)
 
     def test_a_dead_session_is_called_expired(self):
         session = self.borrowed(errors={self.DEFECTS: 401, "/qcbin/v2/rest/is-authenticated": 401,
@@ -292,14 +291,17 @@ class ARefusedCookie(unittest.TestCase):
         self.assertTrue(why.startswith("The ALM cookie has expired"))
         self.assertIn("login-form-required=y", why)
 
-    def test_the_url_is_the_servers_own(self):
-        config = alm.AlmConfig(base_url="https://alm.example/", domain="D", project="P")
-        self.assertEqual(alm.rest_cookie_url(config), "https://alm.example/qcbin/rest/is-authenticated?login-form-required=y")
+    def test_the_url_is_the_projects_defects_and_quotes_spaces(self):
+        """Dec 15, 2026: a cookie from is-authenticated was refused; one from the project's defects URL worked."""
+        config = alm.AlmConfig(base_url="https://alm.example/", domain="D", project="My Project")
+        self.assertEqual(alm.rest_cookie_url(config),
+                         "https://alm.example/qcbin/rest/domains/D/projects/My%20Project/defects?page-size=1"
+                         "&login-form-required=y")
 
     def test_the_missing_file_message_says_which_request_to_copy_from(self):
         with self.assertRaises(alm.CookieFileError) as caught:
             alm.read_cookie_file(os.path.join(os.path.dirname(__file__), "no such cookie file.txt"))
-        self.assertIn("is-authenticated?login-form-required=y", str(caught.exception))
+        self.assertIn("/defects?page-size=1&login-form-required=y", str(caught.exception))
         self.assertIn("not one from the ALM web page", str(caught.exception))
 
 

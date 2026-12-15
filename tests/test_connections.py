@@ -99,9 +99,9 @@ class TestConnection(unittest.TestCase):
         [(ok, text)] = self.alm_check({"/qcbin/v2/rest/is-authenticated": named},
                                       {"/qcbin/rest/domains/D/projects/P/defects": 401})
         self.assertFalse(ok)
-        self.assertIn("came from the ALM web page", text)
+        self.assertIn("no session for the project's data", text)
         self.assertNotIn("expired", text)
-        self.assertIn("is-authenticated?login-form-required=y", text)
+        self.assertIn("defects?page-size=1&login-form-required=y", text)
 
     def test_an_expired_cookie_is_still_called_expired(self):
         [(ok, text)] = self.alm_check(errors={"/qcbin/rest/domains/D/projects/P/defects": 401,
