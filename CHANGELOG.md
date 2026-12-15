@@ -3,6 +3,9 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.15.1
+- The ALM cookie has to come from the project's defects address, not is-authenticated. Walking the next maintainer through it on his machine, a cookie copied from `.../qcbin/rest/is-authenticated?login-form-required=y` was refused just like the web page's one, while opening `.../qcbin/rest/domains/<domain>/projects/<project>/defects?page-size=1&login-form-required=y` showed a defect and its cookie worked. ALM's own 401 message says the same thing: add the flag to the address you are calling. The address in the messages, the user readme and the handover notes is now that one, and the "wrong cookie" message no longer claims to know it came from the web page.
+
 ## 2026.12.15
 - Test connection and the defect migration no longer call a live ALM cookie "expired". On Dec 11 a cookie copied from the ALM web page was refused (HTTP 401) while ALM still knew who the user was: that page's session belongs to ALM's web client, which the REST API does not accept. On a 401 the tool now asks ALM whether it still knows the user (`AlmSession.why_refused`) and says either that the cookie has expired or that it came from the web page, with the address to open (`.../qcbin/rest/is-authenticated?login-form-required=y`) and the request to copy it from. The user readme has a new GETTING THE ALM COOKIE section.
 - Handover: added `HANDOVER.md` (purpose, architecture, lessons learned about ADO and ALM, open questions) and `CLAUDE.md` (the repository's rules), and started tracking the user readme and `Run Converter.bat`.
