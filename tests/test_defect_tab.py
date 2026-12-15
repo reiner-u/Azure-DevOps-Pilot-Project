@@ -190,6 +190,18 @@ class Runs(unittest.TestCase):
         self.assertEqual(messages[-1][0], "stopped")
         self.assertIn("cookie has most likely expired", messages[-1][1])
 
+    def test_a_web_page_cookie_is_explained_as_such(self):
+        named = b"<?xml version='1.0'?><AuthenticationInfo><Username>a.tester</Username></AuthenticationInfo>"
+
+        def web_page_cookie(_settings):
+            session, _ = session_with({"/qcbin/v2/rest/is-authenticated": named},
+                                      {"/qcbin/rest/domains/D/projects/P/defects": 401})
+            return session.use_cookie_header("QCSession-d2Vi=x")
+        messages = self.run_to_the_end(settings(), "", create=False, alm_factory=web_page_cookie)
+        self.assertEqual(messages[-1][0], "stopped")
+        self.assertIn("came from the ALM web page", messages[-1][1])
+        self.assertIn("is-authenticated?login-form-required=y", messages[-1][1])
+
     def test_texts_for_the_window(self):
         messages = self.run_to_the_end(settings(limit="1"), "pat", create=True)
         result = [m for m in messages if m[0] == "defect"][0][3]

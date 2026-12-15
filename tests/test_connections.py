@@ -86,6 +86,29 @@ class TestConnection(unittest.TestCase):
     def test_alm_is_optional(self):
         self.assertIsNone(connection_checks.check_alm(connection())[0][0])
 
+    def alm_check(self, answers=None, errors=None):
+        from test_alm import session_with
+        session, _ = session_with(answers, errors)
+        session.use_cookie_header("QCSession-d2Vi=x")
+        settings = connection(alm_url="https://alm.example", alm_domain="D", alm_project="P", cookie_file="c.txt")
+        return connection_checks.check_alm(settings, lambda _s: session)
+
+    def test_a_web_page_cookie_is_not_called_expired(self):
+        """Dec 11, 2026: the check said "expired" about a live cookie of the wrong kind."""
+        named = b"<?xml version='1.0'?><AuthenticationInfo><Username>a.tester</Username></AuthenticationInfo>"
+        [(ok, text)] = self.alm_check({"/qcbin/v2/rest/is-authenticated": named},
+                                      {"/qcbin/rest/domains/D/projects/P/defects": 401})
+        self.assertFalse(ok)
+        self.assertIn("came from the ALM web page", text)
+        self.assertNotIn("expired", text)
+        self.assertIn("is-authenticated?login-form-required=y", text)
+
+    def test_an_expired_cookie_is_still_called_expired(self):
+        [(ok, text)] = self.alm_check(errors={"/qcbin/rest/domains/D/projects/P/defects": 401,
+                                              "/qcbin/v2/rest/is-authenticated": 401, "/qcbin/rest/is-authenticated": 401})
+        self.assertFalse(ok)
+        self.assertIn("ALM: The ALM cookie has expired", text)
+
 
 class TheUploadRunner(unittest.TestCase):
     """The window's side of an upload, without a window."""

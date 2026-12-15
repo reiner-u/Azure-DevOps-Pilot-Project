@@ -207,13 +207,25 @@ def read_cookie_file(path):
     except FileNotFoundError:
         raise CookieFileError(
             f"No cookie file at {path}.\n"
-            "Sign in to ALM in the browser, open .../qcbin/rest/is-authenticated?login-form-required=y once, copy the "
-            "Cookie request header from the browser's developer tools (F12, Network), and save it to that file.")
+            "Sign in to ALM in the browser, open .../qcbin/rest/is-authenticated?login-form-required=y, reload it with "
+            "the developer tools open (F12, Network), copy the Cookie request header of that is-authenticated request "
+            "(not one from the ALM web page), and save it to that file.")
     if header.lower().startswith("cookie:"):
         header = header[len("cookie:"):].strip()      # pasted with the header name: fine, drop it
     if "=" not in header:
         raise CookieFileError(f"{path} does not look like a Cookie header (expected name=value; name=value ...).")
     return header
+
+
+def rest_cookie_url(config):
+    """The page to open in a signed-in browser to get a cookie the tool can use.
+
+    Found on Dec 11, 2026: a cookie copied from the ALM web page carries only the web client's session
+    (QCSession-<client>), which ALM's REST API refuses with HTTP 401 even though is-authenticated still answers with the
+    user's name. Opening a REST URL with ?login-form-required=y (ALM's own 401 message says to) makes the browser start
+    a REST session, a plain QCSession cookie: the cookie copied on Dec 15 from this request had one. What matters is
+    copying the Cookie header of this request, not of a request made by the ALM web page."""
+    return f"{config.base_url.rstrip('/')}/qcbin/rest/is-authenticated?login-form-required=y"
 
 
 class AlmSession:
@@ -362,6 +374,20 @@ class AlmSession:
         except ValueError:
             match = re.search(r"<Username>([^<]+)</Username>", text, re.I)
             return match.group(1) if match else None
+
+    def why_refused(self):
+        """After ALM answered HTTP 401 to a borrowed browser session: which of the two usual causes it is, and the fix.
+
+        Both look the same from the defects call, so ALM is asked who it thinks we are. A name means the session is
+        alive but is the ALM web page's, which the REST API does not accept; no name means it has expired."""
+        user = self.is_authenticated()
+        steps = ("While signed in to ALM in the browser, open\n" + rest_cookie_url(self.config) +
+                 "\nthen press F12, open the Network tab, reload (F5), click that is-authenticated request, and copy "
+                 "its Cookie request header (not one from the ALM web page) into the cookie file.")
+        if user:
+            return (f"ALM still knows who you are ({user}), but this cookie came from the ALM web page, and ALM's REST "
+                    f"API, which this tool uses, does not accept that session. {steps}")
+        return f"The ALM cookie has expired (they last about an hour). {steps}"
 
     def logout(self):
         if self.borrowed_session:         # the browser still needs this session

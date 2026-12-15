@@ -52,6 +52,7 @@ class DefectRunner:
 
     def _work(self, settings, token, create, alm_factory, ado_factory, ledger_file):
         put = self.messages.put
+        opened = []                     # the ALM session, once there is one, to ask why it was refused
         try:
             area, iteration = settings.area_path(), settings.iteration_path()
             target = ado_factory(settings, token, create)
@@ -62,6 +63,7 @@ class DefectRunner:
                     put(("stopped", "\n\n".join(warnings) + "\n\nNothing was created."))
                     return
             with alm_factory(settings) as source:
+                opened.append(source)
                 defects = list(source.defects(query=settings.alm_query(), limit=settings.limit_number()))
                 put(("found", len(defects), warnings))
                 if not defects:
@@ -76,15 +78,23 @@ class DefectRunner:
                     comments_to_discussion=settings.comments_to_discussion, iteration_path=iteration)
             put(("done", results, migration.summarise(results), create))
         except (alm.CookieFileError, alm.AlmError, ado.AdoError) as e:
-            put(("stopped", explain(e)))
+            put(("stopped", explain(e, opened[0] if opened else None)))
         except Exception:
             put(("error", traceback.format_exc()))
 
 
-def explain(error):
-    """What to tell the person, with the most common fix spelled out."""
+def explain(error, alm_session=None):
+    """What to tell the person, with the most common fix spelled out.
+
+    An ALM 401 has two usual causes with the same answer: an expired cookie, or one copied from the ALM web page,
+    which the REST API does not accept. With the session at hand, ALM is asked which (AlmSession.why_refused)."""
     text = str(error)
     if "401" in text and isinstance(error, alm.AlmError):
+        if alm_session is not None and getattr(alm_session, "borrowed_session", False):
+            try:
+                return text + "\n\n" + alm_session.why_refused()
+            except Exception:
+                pass
         return (text + "\n\nThe ALM cookie has most likely expired (they last about an hour). Sign in to ALM in the "
                 "browser, copy the Cookie header again into the cookie file, and run again.")
     if "401" in text and isinstance(error, ado.AdoError):

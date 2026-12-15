@@ -54,6 +54,7 @@ def check_alm(settings, session_factory=None):
         return [(None, "ALM: not set up (only the defect migration needs it).")]
     if not settings.cookie_file.strip():
         return [(None, "ALM: no cookie file chosen (only the defect migration needs it).")]
+    session = None
     try:
         session = (session_factory or _alm_session)(settings)
         count = session.defect_count()
@@ -62,9 +63,11 @@ def check_alm(settings, session_factory=None):
     except alm.CookieFileError as e:
         return [(False, f"ALM: {str(e).splitlines()[0]}")]
     except alm.AlmError as e:
-        expired = "401" in str(e)
-        return [(False, "ALM: the cookie has expired. Copy a fresh one into the file (it lasts about an hour)."
-                 if expired else f"ALM: {str(e)[:200]}")]
+        if "401" not in str(e):
+            return [(False, f"ALM: {str(e)[:200]}")]
+        if session is not None and getattr(session, "borrowed_session", False):
+            return [(False, "ALM: " + session.why_refused())]          # expired, or the wrong kind of cookie
+        return [(False, "ALM: the cookie has expired. Copy a fresh one into the file (it lasts about an hour).")]
 
 
 def _ado_session(settings, token):
