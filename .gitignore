@@ -5,7 +5,11 @@
 
 !.gitignore
 !README.md
+!HANDOVER.md
+!CLAUDE.md
 !CHANGELOG.md
+!ADO_Migration_Tool_README.txt
+!Run Converter.bat
 !convert_all.bat
 !convert_gui.bat
 !build_exe.bat
