@@ -3,6 +3,10 @@
 Newest first. The version is `TOOL_VERSION` in `scripts/converter/settings.py` and shows in the window's title bar.
 Release zips are shared through a work channel, not GitHub.
 
+## 2026.12.15
+- Test connection and the defect migration no longer call a live ALM cookie "expired". On Dec 11 a cookie copied from the ALM web page was refused (HTTP 401) while ALM still knew who the user was: that page's session belongs to ALM's web client, which the REST API does not accept. On a 401 the tool now asks ALM whether it still knows the user (`AlmSession.why_refused`) and says either that the cookie has expired or that it came from the web page, with the address to open (`.../qcbin/rest/is-authenticated?login-form-required=y`) and the request to copy it from. The user readme has a new GETTING THE ALM COOKIE section.
+- Handover: added `HANDOVER.md` (purpose, architecture, lessons learned about ADO and ALM, open questions) and `CLAUDE.md` (the repository's rules), and started tracking the user readme and `Run Converter.bat`.
+
 ## 2026.12.08
 - Renamed the tool to ADO Migration Tool (it was ADO Test Converter): it migrates ALM defects as well as test cases now, so "converter" undersold it. The exe is ADO_Migration_Tool.exe, the readme ADO_Migration_Tool_README.txt, the zips ADO_Migration_Tool_v....zip, and the window title says ADO Migration Tool. The Credential Manager entry for the Azure DevOps token is renamed too; a token saved by an older version is moved to the new name the first time it is read, so nobody has to paste theirs again. The settings files keep their names, so saved paths and connections carry over. The Test Case Converter and ALM Defect Converter tabs keep their names.
 
